@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cnwhfep5h7p0e"
+
+[deps]
+
+files=["res://build/web/sets/set01_basic.문제.translation", "res://build/web/sets/set01_basic.A.translation", "res://build/web/sets/set01_basic.B.translation", "res://build/web/sets/set01_basic.en.translation", "res://build/web/sets/set01_basic.D.translation", "res://build/web/sets/set01_basic.정답.translation", "res://build/web/sets/set01_basic.해설.translation", "res://build/web/sets/set01_basic.생각시간.translation", "res://build/web/sets/set01_basic.오개념A.translation", "res://build/web/sets/set01_basic.오개념B.translation", "res://build/web/sets/set01_basic.오개념C.translation", "res://build/web/sets/set01_basic.오개념D.translation"]
+
+source_file="res://build/web/sets/set01_basic.csv"
+dest_files=["res://build/web/sets/set01_basic.문제.translation", "res://build/web/sets/set01_basic.A.translation", "res://build/web/sets/set01_basic.B.translation", "res://build/web/sets/set01_basic.en.translation", "res://build/web/sets/set01_basic.D.translation", "res://build/web/sets/set01_basic.정답.translation", "res://build/web/sets/set01_basic.해설.translation", "res://build/web/sets/set01_basic.생각시간.translation", "res://build/web/sets/set01_basic.오개념A.translation", "res://build/web/sets/set01_basic.오개념B.translation", "res://build/web/sets/set01_basic.오개념C.translation", "res://build/web/sets/set01_basic.오개념D.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

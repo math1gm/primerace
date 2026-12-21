@@ -1,0 +1,17 @@
+{
+  "name": "primerace-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "소인수 레이싱: Firebase 연결(bridge)과 교사 콘솔",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

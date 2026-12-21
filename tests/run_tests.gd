@@ -1,0 +1,759 @@
+extends SceneTree
+## 헤드리스 테스트: godot --headless --path . -s res://tests/run_tests.gd
+## 실패가 하나라도 있으면 종료 코드 1.
+
+var failures := 0
+var checks := 0
+var problems: ProblemSet
+
+
+func check(cond: bool, what: String) -> void:
+	checks += 1
+	if not cond:
+		failures += 1
+		printerr("FAIL: ", what)
+
+
+func _initialize() -> void:
+	create_timer(120.0).timeout.connect(func() -> void:
+		printerr("FAIL: test timeout")
+		quit(1))
+	_run.call_deferred()
+
+
+func _run() -> void:
+	problems = ProblemSet.from_file("res://data/problems_example.csv")
+	test_problem_set()
+	test_feedback()
+	test_track()
+	test_kart()
+	test_palette_and_font()
+	test_race_flow()
+	test_kenney()
+	test_nicknames()
+	test_interp()
+	test_online_race()
+	test_online_end_and_late()
+	test_online_screens()
+	test_online_main_flow()
+	print("%d checks, %d failures" % [checks, failures])
+	quit(1 if failures > 0 else 0)
+
+
+func test_problem_set() -> void:
+	check(problems.errors.is_empty(), "예시 파일 오류 없음 %s" % [problems.errors])
+	check(problems.size() == 6, "문제 6개")
+	var answers: Array[int] = []
+	for it in problems.items:
+		answers.append(int(it["answer"]))
+	check(answers == [3, 2, 0, 2, 1, 1], "정답 위치 %s" % [answers])
+	check(String(problems.items[4]["options"][1]) == "2, 3", "따옴표 안 쉼표 보기")
+	check(String(problems.items[0]["miscon"][3]) == "", "정답 칸 오개념은 비어 있음")
+	check(float(problems.items[2]["think"]) == 18.0, "생각시간 18초")
+	var bad := ProblemSet.from_text("번호,문제,A,B,C,D,정답,해설\n1,질문,1,2,3,4,E,해설\n2,질문,1,,3,4,A,해설\n3,짧음,1\n4,좋음,1,2,3,4,b,해설,99\n")
+	check(bad.size() == 1, "잘못된 줄은 빼고 1개만 읽음")
+	check(bad.errors.size() == 3, "오류 3개 %s" % [bad.errors])
+	check(int(bad.items[0]["answer"]) == 1, "소문자 정답 b")
+	check(float(bad.items[0]["think"]) == ProblemSet.MAX_THINK, "생각시간 상한")
+
+
+func test_feedback() -> void:
+	var it := problems.items[0]
+	var ok := ProblemSet.feedback(it, 3)
+	check(bool(ok["correct"]) and String(ok["miscon"]) == "", "정답 피드백")
+	check(String(ok["explain"]).contains(SupFont.normalize("2² × 3 × 5")), "해설 문장")
+	var bad := ProblemSet.feedback(it, 0)
+	check(not bool(bad["correct"]), "오답 판정")
+	check(String(bad["title"]).contains("D) 7"), "오답이면 정답을 알려 줌")
+	check(String(bad["miscon"]).contains("소인수예요"), "오개념 설명")
+	var b2 := ProblemSet.feedback(problems.items[1], 0)
+	check(String(b2["miscon"]).contains("수 있어요"), "단정하지 않는 말투")
+
+
+func test_track() -> void:
+	var t := Track.build(problems.items, Kart.TOP)
+	check(t.sections.size() == 6, "구간 6개")
+	var last := 0.0
+	for i in t.sections.size():
+		var s := t.sections[i]
+		var ordered := float(s["q_start"]) >= last and float(s["q_start"]) < float(s["commit"]) and float(s["commit"]) < float(s["fork"]) and float(s["fork"]) < float(s["fork_end"]) and float(s["fork_end"]) < float(s["merge_end"])
+		check(ordered, "구간 %d 순서" % i)
+		last = s["merge_end"]
+		var think_len := float(s["commit"]) - float(s["q_start"])
+		var want := float(problems.items[i]["think"]) * Kart.TOP
+		check(think_len >= want - Track.STEP * 2.0, "구간 %d 판단 길이 %.0fm ≥ 생각시간×최고속도 %.0fm" % [i, think_len, want])
+		check(int(s["answer"]) == int(problems.items[i]["answer"]), "구간 정답")
+	check(t.finish_s > last and t.length > t.finish_s, "결승선 위치")
+	# 좌표 왕복
+	var worst := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	for k in 200:
+		var s := rng.randf_range(10.0, t.length - 10.0)
+		var d := rng.randf_range(-14.0, 14.0)
+		var p := t.project(t.world(s, d), t.idx_at(s))
+		worst = maxf(worst, absf(float(p["s"]) - s) + absf(float(p["d"]) - d))
+	check(worst < 0.6, "트랙 좌표 왕복 오차 %.3f" % worst)
+	var hinted := t.project(t.world(300.0, 2.0), t.idx_at(296.0))
+	check(absf(float(hinted["s"]) - 300.0) < 0.6, "근처 검색")
+	check(Track.lane_of(-13.0) == 0 and Track.lane_of(-1.0) == 1 and Track.lane_of(1.0) == 2 and Track.lane_of(13.0) == 3, "코스 번호")
+	check(Track.bounds(2) == Vector2(0, 12), "코스 범위(코스 하나 12m)")
+	# 판정 뒤 코스 하나에 차 3대가 나란히(차 폭 약 1.7m + 틈)
+	var car_w := 1.7
+	check(Track.LANE_W - 2.0 * 0.85 >= 3.0 * car_w + 2.0 * 0.8, "코스 하나에 차 3대 나란히(일반)")
+	check(Track.LANE_W - 2.0 * RaceScreen.DUNGEON_MARGIN >= 3.0 * car_w, "던전 안에서도 차 3대 폭")
+	check(Track.HALF_W * 2.0 >= 48.0, "전체 도로 48m")
+	# 출발 격자: 30칸 모두 출발선 뒤, 도로 안, 서로 겹치지 않음
+	var slots_ok := true
+	for i in 30:
+		var g := Track.grid_slot(i)
+		if g.x > -4.0 or absf(g.y) > Track.HALF_W - 1.5 or t.start_s + g.x < 8.0:
+			slots_ok = false
+		for j in i:
+			if Track.grid_slot(j).distance_to(g) < 4.0:
+				slots_ok = false
+	check(slots_ok, "출발 격자 30칸 모두 출발선 뒤")
+	var s0 := t.sections[0]
+	var mid := float(s0["fork"]) + 50.0
+	check(t.zone(0, 3, mid) == "pad", "정답 코스 = 발판")
+	check(t.zone(0, 0, mid) == "dungeon", "오답 코스 = 던전")
+	check(t.zone(0, 0, float(s0["fork"]) + 2.0) == "", "입구 쪽에는 던전 없음(밖에서 안 보이게)")
+	check(t.in_lanes(float(s0["commit"]) + 1.0) == 0 and t.in_lanes(float(s0["commit"]) - 1.0) == -1, "칸막이 구간")
+	check(t.pad_positions(0).size() >= 6, "가속 발판 여러 개")
+	# 다양한 구간
+	print("볼거리: %s" % [t.features])
+	print("트랙 길이 %.0fm, 다리 %d개, 터널 %d개, 갈래길 %d개" % [t.length, t.bridges.size(), t.tunnels.size(), t.splits.size()])
+	check(t.tunnels.size() >= 1, "산 터널 있음")
+	check(t.splits.size() >= 1, "갈래길 있음")
+	var crossings := 0
+	var rivers := 0
+	for b in t.bridges:
+		if float(b["cross_s"]) >= 0.0:
+			crossings += 1
+			print("입체 교차: 아래 s=%.0f, 위 s=%.0f" % [float(b["cross_s"]), float(b["up_s"])])
+			check(t.height(float(b["up_s"])) >= 9.9 and t.height(float(b["cross_s"])) < 0.01, "교차: 위는 다리, 아래는 땅")
+		elif bool(b["river"]):
+			rivers += 1
+	check(crossings == 1, "입체 교차 1곳(의도한 곳만) %d" % crossings)
+	check(rivers == 1, "강 위 고가도로 1곳")
+	var probs := t.layout_problems()
+	check(probs.is_empty(), "트랙 모양 문제 없음 %s" % [probs])
+	var max_slope := 0.0
+	for k in range(0, int(t.length), 4):
+		max_slope = maxf(max_slope, absf(t.slope(float(k))))
+	check(max_slope < 0.16, "오르막 기울기 %.2f" % max_slope)
+	# 갈래길 섬
+	var sp: Vector2 = t.splits[0]
+	var mids := (sp.x + sp.y) * 0.5
+	check(t.island_half(mids) > 13.0 and t.half_width(mids) > 37.0, "갈래길 가운데 섬과 양쪽 길")
+	check(t.clamp_d(mids, 1.0, -1, 0.85).x > 14.0, "섬 안으로 못 들어감")
+	check(t.clamp_d(mids, -26.0, -1, 0.85).x == -26.0, "왼쪽 길은 그대로")
+	# 각 문제의 생각 시간(최고 속도로 달릴 때)
+	for i in t.sections.size():
+		var sec := t.sections[i]
+		print("문제 %d (%s): 문제 뜬 뒤 칸막이까지 %.1f초" % [i + 1, t.features[i], (float(sec["commit"]) - float(sec["q_start"])) / Kart.TOP])
+
+
+func _sim(k: Kart, sec: float, steer: float = 0.0, drift := false) -> void:
+	var n := int(sec * 60.0)
+	for i in n:
+		k.step(1.0 / 60.0, steer, false, drift)
+
+
+func test_kart() -> void:
+	var k := Kart.new()
+	k.place(Vector3.ZERO, 0.0)
+	_sim(k, 1.0)
+	check(k.speed > 8.0 and k.speed < Kart.TOP, "1초 뒤 가속 중 %.1f" % k.speed)
+	_sim(k, 3.0)
+	check(is_equal_approx(k.speed, Kart.TOP), "최고 속도 도달")
+	check(k.pos.z < -40.0 and absf(k.pos.x) < 0.01, "앞(-z)으로 직진")
+	k.boost()
+	check(k.speed >= Kart.TOP * 1.2, "발판 가속")
+	_sim(k, 0.5)
+	check(k.speed > Kart.TOP * 1.3, "가속 유지 %.1f" % k.speed)
+	_sim(k, 3.0)
+	check(k.speed <= Kart.TOP + 0.01, "가속 끝나면 돌아옴")
+	k.in_dungeon = true
+	_sim(k, 3.0)
+	check(k.speed <= Kart.TOP * Kart.DUNGEON_MUL + 0.01, "던전 감속 %.1f" % k.speed)
+	k.in_dungeon = false
+	_sim(k, 3.0)
+	k.events.clear()
+	_sim(k, 0.2, 1.0)
+	check(not k.drifting, "짧게 꺾으면 드리프트 아님")
+	_sim(k, 0.5, 1.0)
+	check(k.drifting, "오래 꺾으면 자동 드리프트")
+	var g0 := k.gauge
+	_sim(k, 1.0, 1.0)
+	check(k.gauge > g0 + 0.08, "드리프트하면 게이지가 참 %.2f" % k.gauge)
+	_sim(k, 0.1, 0.0)
+	check(not k.drifting, "손 떼면 드리프트 끝")
+	check(k.yaw < -0.5, "오른쪽으로 돌면 yaw 감소")
+	check(not k.start_super(), "게이지가 덜 차면 부스트 안 됨")
+	# 게이지 부스트: 2배 속도 5초, 부딪히면 멈춤
+	var kb := Kart.new()
+	kb.place(Vector3.ZERO, 0.0)
+	_sim(kb, 4.0)
+	kb.gauge = 1.0
+	check(kb.start_super() and kb.gauge == 0.0, "가득 차면 부스트 켜짐(게이지 비움)")
+	_sim(kb, 2.0)
+	check(kb.speed > Kart.TOP * 1.95, "부스트 = 기본 최고 속도의 2배 (%.1f)" % kb.speed)
+	_sim(kb, 2.9)
+	check(kb.super_t > 0.0 and kb.speed > Kart.TOP * 1.95, "5초 안에는 계속 2배")
+	_sim(kb, 0.2)
+	check(kb.super_t <= 0.0, "5초 뒤 부스트 끝")
+	_sim(kb, 3.0)
+	check(kb.speed <= Kart.TOP + 0.01, "부스트 끝나면 기본 속도로")
+	kb.gauge = 1.0
+	kb.start_super()
+	_sim(kb, 1.0)
+	kb.events.clear()
+	kb.bump(Vector3(1, 0, 0), 0.7)
+	check(kb.super_t <= 0.0 and kb.events.has("super_stop"), "부스트 중 다른 차와 부딪히면 부스트 멈춤")
+	_sim(kb, 3.0)
+	check(kb.speed <= Kart.TOP + 0.01, "멈춘 뒤 기본 속도")
+	kb.gauge = 1.0
+	kb.in_dungeon = true
+	check(not kb.start_super(), "던전 안에서는 부스트 안 됨")
+	# 숫자 근거: 정답/오답 터널 통과 시간
+	var t_pad := Track.FORK_LEN / (Kart.TOP * Kart.BOOST_MUL)
+	var t_water := (Track.FORK_LEN - Track.DUNGEON_IN - Track.DUNGEON_OUT) / (Kart.TOP * Kart.DUNGEON_MUL) + (Track.DUNGEON_IN + Track.DUNGEON_OUT) / Kart.TOP
+	print("터널 통과: 정답 약 %.1f초, 오답 약 %.1f초" % [t_pad, t_water])
+	check(t_water - t_pad > 5.0, "오답 한 번 손해가 5초 넘음")
+	# 부스트 한 번 이득: 5초 동안 2배(가속 약 1초 포함) → 약 4초
+	var gain := Kart.SUPER_TIME - Kart.TOP / Kart.SUPER_ACCEL * 0.5
+	print("부스트 한 번 이득 약 %.1f초, 오답 한 번 손해 약 %.1f초, 게이지 채우기 드리프트 %.0f초" % [gain, t_water - t_pad, Kart.DRIFT_FILL])
+	check(gain < t_water - t_pad, "부스트 한 번 이득 < 오답 한 번 손해")
+	var k2 := Kart.new()
+	k2.place(Vector3.ZERO, 0.0)
+	_sim(k2, 4.0)
+	k2.bump(Vector3(1, 0, 0))
+	check(k2.speed < Kart.TOP * 0.7 and k2.bump_t > 0.0, "부딪히면 내 차만 감속")
+
+
+func test_palette_and_font() -> void:
+	var consts := (Pal as Script).get_script_constant_map()
+	for key in consts:
+		var v = consts[key]
+		if v is Color:
+			check(Pal.in_palette(v), "팔레트 밖 색 %s" % key)
+		elif v is Array and key != "PALETTE" and key != "LANE_LETTERS":
+			for c in v:
+				check(Pal.in_palette(c), "팔레트 밖 색 %s" % key)
+	var f := Ui.font()
+	var text := ""
+	for it in problems.items:
+		text += String(it["question"]) + String(it["explain"]) + "".join(it["options"]) + "".join(it["miscon"])
+	text += "◀▶○×·!결승출발가속드리프트던전감속구간덜컹느려져요천히멈춤순위복기생각해보기기록정답오답문제코스확정칸막이소리켬끔추천느린평균프레임이기기처음화면다시달리기"
+	text += "○부스트게이지가득채우기준비중쾅부딪혀서멈췄어요갈림길지나서쓰기내차꾸미기종류색헬멧이로출발저장됨"
+	for n in Look.BODY_NAMES + Look.HELMET_NAMES:
+		text += n
+	for ty in Look.TYPES:
+		text += String(ty["name"])
+	var missing := ""
+	for ch in text:
+		if ch == "\n" or ch == "\r":
+			continue
+		if not Ui.has_char(ch) and not missing.contains(ch):
+			missing += ch
+	check(missing == "", "글꼴에 없는 글자: [%s]" % missing)
+	# 지수 표기: ^ 를 위 첨자로, 모든 위 첨자는 같은 비트맵 글꼴로
+	var sup2 := SupFont.char_for("2")
+	var box := SupFont.char_for("□")
+	check(SupFont.normalize("2^□ × 3² × 5") == "2" + box + " × 3" + sup2 + " × 5", "2^□ → 위 첨자 빈칸")
+	check(SupFont.normalize("2^? x") == "2" + box + " x", "2^? → 빈칸")
+	check(SupFont.normalize("10^12") == "10" + SupFont.char_for("1") + sup2, "여러 자리 지수")
+	check(SupFont.normalize("a^(n+1)") == "a" + SupFont.char_for("n") + SupFont.char_for("+") + SupFont.char_for("1"), "괄호 지수")
+	check(SupFont.normalize("x ^ y 와 5^") == "x ^ y 와 5^", "지수가 아니면 그대로")
+	var q6 := String(problems.items[5]["question"])
+	check(not q6.contains("^") and q6.contains(box), "6번 문제 지수 빈칸이 위 첨자로")
+	for k in SupFont.KEYS:
+		check(Ui.has_char(SupFont.char_for(k)), "위 첨자 글자 %s" % k)
+
+
+func _new_race(bot_count: int, pilot: int) -> RaceScreen:
+	var sfx := Sfx.new()
+	root.add_child(sfx)
+	Sfx.muted = true
+	var r := RaceScreen.new()
+	root.add_child(r)
+	r.setup(problems.items, bot_count, sfx)
+	r.set_process(false)
+	r.autopilot = pilot
+	return r
+
+
+func _drive(r: RaceScreen) -> Dictionary:
+	var res := {}
+	r.finished.connect(func(x: Dictionary) -> void: res.merge(x))
+	var frames := 0
+	while res.is_empty() and frames < 60 * 300:
+		r.step(1.0 / 60.0)
+		frames += 1
+	return res
+
+
+func test_race_flow() -> void:
+	var r := _new_race(0, -1)
+	var res := _drive(r)
+	check(not res.is_empty(), "정답 주행 완주")
+	check(int(res.get("correct", -1)) == 6, "정답 주행 6/6 (%s)" % [res.get("choices")])
+	var t_good: float = res.get("time", 0.0)
+	print("정답만 고른 기록: %.1f초" % t_good)
+	r.queue_free()
+
+	var r2 := _new_race(0, 0)  # 늘 A 코스
+	var res2 := _drive(r2)
+	check(int(res2.get("correct", -1)) == 1, "A만 고르면 1개 정답(3번)")
+	check(res2.get("choices") == [0, 0, 0, 0, 0, 0], "고른 코스 기록")
+	var t_bad: float = res2.get("time", 0.0)
+	print("A만 고른 기록(오답 5개): %.1f초, 차이 %.1f초" % [t_bad, t_bad - t_good])
+	check(t_bad - t_good > 25.0, "오답 5개면 25초 넘게 늦음")
+	r2.queue_free()
+
+	var r3 := _new_race(29, -1)
+	check(r3.bots.size() == 29, "성능 확인 모드 29대")
+	var behind: bool = float(r3.track.project(r3.kart.pos)["s"]) < r3.track.start_s
+	for b in r3.bots:
+		if float(b["s"]) >= r3.track.start_s:
+			behind = false
+	check(behind, "출발 전 30대 모두 출발선 뒤")
+	var res3 := _drive(r3)
+	check(not res3.is_empty(), "29대와 함께 완주")
+	check(int(res3.get("rank", 0)) >= 1, "순위 계산")
+	r3.queue_free()
+
+	# 터치: 화면 오른쪽 절반 누르면 오른쪽, 양쪽 다 누르면 브레이크
+	var rt := _new_race(0, -2)
+	var ev := InputEventScreenTouch.new()
+	ev.index = 0
+	ev.position = Vector2(500, 200)
+	ev.pressed = true
+	rt._input(ev)
+	check(rt._steer_input() == 1.0, "오른쪽 터치 = 오른쪽")
+	var ev2 := InputEventScreenTouch.new()
+	ev2.index = 1
+	ev2.position = Vector2(100, 200)
+	ev2.pressed = true
+	rt._input(ev2)
+	check(rt._brake_input(), "양쪽 터치 = 브레이크")
+	ev.pressed = false
+	rt._input(ev)
+	check(rt._steer_input() == -1.0, "왼쪽만 남음")
+	check(rt.hud.touch_l.visible, "터치하면 터치 버튼 보임")
+	var pz := InputEventScreenTouch.new()
+	pz.index = 2
+	pz.position = rt.hud.pause_btn.position + Vector2(5, 5)
+	pz.pressed = true
+	rt._input(pz)
+	check(rt.paused and rt.hud.pause_panel.visible, "멈춤 버튼")
+	rt.queue_free()
+
+	# 부스트: 키·터치 버튼, 갈림길 안에서는 못 씀
+	var rb := _new_race(0, -2)
+	rb.state = "race"
+	rb.hud.show_touch(true)
+	rb.kart.gauge = 1.0
+	rb.step(1.0 / 60.0)
+	check(rb.hud.touch_boost.visible, "게이지 가득 → 터치 부스트 버튼")
+	var tb := InputEventScreenTouch.new()
+	tb.index = 3
+	tb.position = rb.hud.touch_boost.position + Vector2(10, 10)
+	tb.pressed = true
+	rb._input(tb)
+	check(rb.kart.super_t > 0.0 and rb._steer_input() == 0.0, "부스트 버튼 = 부스트(조향 아님)")
+	rb.kart.super_t = 0.0
+	rb.kart.gauge = 1.0
+	var c0: float = rb.track.sections[0]["commit"]
+	rb.kart.place(rb.track.world(c0 + 10.0, -6.0), rb.track.yaw_at(c0 + 10.0))
+	rb.proj = rb.track.project(rb.kart.pos)
+	check(not rb.try_super() and rb.kart.gauge == 1.0, "갈림길 안에서는 부스트 못 씀(게이지 그대로)")
+	rb.queue_free()
+
+	# 조향 도우미: 비스듬히 서 있어도 손 떼면 트랙 방향으로
+	var ra := _new_race(0, -2)
+	ra.state = "race"
+	ra.kart.yaw += 0.6
+	for i in 120:
+		ra.step(1.0 / 60.0)
+	check(absf(wrapf(ra.kart.yaw - ra.track.yaw_at(float(ra.proj["s"])), -PI, PI)) < 0.15, "조향 도우미")
+	ra.queue_free()
+
+	# 피드백 화면
+	var r4 := _new_race(0, 2)
+	var fork: float = r4.track.sections[0]["fork"]
+	var guard := 0
+	while float(r4.proj["s"]) < fork + 30.0 and guard < 3000:
+		r4.step(1.0 / 60.0)
+		guard += 1
+	check(r4.hud.fb_panel.visible, "판정 뒤 피드백 패널")
+	check(r4.hud.fb_title.text.begins_with("×"), "오답 표시")
+	check(r4.kart.in_dungeon and r4.avatar.visible, "던전에서도 자동차로 달림")
+	check(r4.hud.dungeon_overlay.visible, "던전 어두운 점 무늬")
+	check(r4.kart.speed <= Kart.TOP * Kart.DUNGEON_MUL + 0.5, "던전 속도")
+	check(r4.dust.emitting, "던전 먼지")
+	var ys := PackedFloat32Array()
+	for i in 40:
+		r4.step(1.0 / 60.0)
+		ys.append(r4.avatar.body.position.y)
+	ys.sort()
+	check(ys[ys.size() - 1] - ys[0] > 0.05, "비포장 돌길: 차가 위아래로 덜컹 (%.2fm)" % (ys[ys.size() - 1] - ys[0]))
+	check(RaceScreen.bumpy(10.0, 0.0) == Vector3.ZERO, "멈춰 있으면 안 흔들림")
+	var ld := Track.bounds(2)
+	check(r4.proj["d"] > ld.x + RaceScreen.DUNGEON_MARGIN - 0.05 and r4.proj["d"] < ld.y - RaceScreen.DUNGEON_MARGIN + 0.05, "던전 안 벽 소품과 거리")
+	for i in 30:
+		r4.step(1.0 / 60.0)
+	var sec1: Dictionary = r4.track.sections[1]
+	while float(r4.proj["s"]) < float(sec1["q_start"]) + 20.0:
+		r4.step(1.0 / 60.0)
+	check(not r4.hud.fb_panel.visible, "다음 문제에서는 앞 문제 해설을 지움")
+	r4.queue_free()
+
+
+func test_kenney() -> void:
+	for ty in Look.TYPES.size():
+		var k := Look.make(ty, 2, 3).build()
+		check(k.find_child("character", true, false) != null, "%s에 운전자(character) 있음" % Look.TYPES[ty]["name"])
+		check(k.find_children("wheel*", "", true, false).size() == 4, "바퀴 4개")
+		var size := Kenney.aabb(k).size  # 루트 배율 포함
+		check(size.z > 2.2 and size.z < 3.3, "차 길이 2.2~3.3m (%.2f)" % size.z)
+		k.free()
+	# 꾸미기 색: 차체·헬멧이 고른 색으로
+	var lk := Look.make(0, 1, 4)
+	var car := lk.build()
+	var body_has := false
+	var helmet_has := false
+	for mi in car.find_children("*", "MeshInstance3D", true, false):
+		var m := (mi as MeshInstance3D).mesh
+		for si in m.get_surface_count():
+			var cols: PackedColorArray = m.surface_get_arrays(si)[Mesh.ARRAY_COLOR]
+			for c in cols:
+				if String(mi.name) == "character" and c == lk.helmet_color():
+					helmet_has = true
+				if String(mi.name).begins_with("kart") and c == lk.body_color():
+					body_has = true
+	check(body_has, "차체가 고른 색")
+	check(helmet_has, "헬멧이 고른 색")
+	car.free()
+	for c in Look.BODY_COLORS + Look.HELMET_COLORS:
+		check(Pal.in_palette(Color("#" + c)), "꾸미기 색은 팔레트 안 %s" % c)
+	# 저장: 기기에만(user://)
+	var saved := Look.make(2, 5, 1)
+	saved.save()
+	var back := Look.load_saved()
+	check(Look.has_saved() and back.kind == 2 and back.body == 5 and back.helmet == 1, "꾸미기 저장·불러오기")
+	DirAccess.remove_absolute(Look.SAVE_PATH)
+	check(not Look.has_saved(), "저장 지우기")
+	var t := Track.build(problems.items, Kart.TOP)
+	var sc := Scenery.new()
+	root.add_child(sc)
+	sc.setup(t)
+	var trees := 0
+	for p in sc.counts:
+		if String(p).contains("tree_"):
+			trees += int(sc.counts[p])
+	print("Kenney 소품: %s" % [sc.counts])
+	check(trees > 250, "나무 %d그루" % trees)
+	var dn := Dungeon.new()
+	root.add_child(dn)
+	dn.setup(t)
+	print("던전 소품: %s" % [dn.counts])
+	check(int(dn.counts.get(Dungeon.WALL, 0)) > 200, "던전 돌벽")
+	check(int(dn.counts.get(Dungeon.BANNER, 0)) >= 18, "던전 깃발")
+	check(int(dn.counts.get(Dungeon.STONES[0], 0)) + int(dn.counts.get(Dungeon.STONES[1], 0)) > 400, "오답 길 위 돌멩이")
+	check(dn.get_child_count() > 0 and (dn.get_child(0) as GeometryInstance3D).visibility_range_end > 0.0, "가까운 던전만 그림")
+	# 던전은 오답 코스에만
+	var only_wrong := true
+	for si in t.sections.size():
+		var ans: int = t.sections[si]["answer"]
+		var mid_s := (dn.span(si).x + dn.span(si).y) * 0.5
+		if t.zone(si, ans, mid_s) != "pad":
+			only_wrong = false
+	check(only_wrong, "정답 코스는 던전 아님")
+	dn.queue_free()
+	check(int(sc.counts.get("racing/grandStandCovered.glb", 0)) >= 2, "출발선 관중석")
+	check(Kenney.nearest(Color("#e85553")) == Color("#e83b3b"), "팔레트 가까운 색")
+	sc.queue_free()
+
+
+# ---------- 3단계: 함께 달리기 ----------
+
+func _fake_room(state: String, start_in_ms: float) -> FakeLink:
+	var f := FakeLink.new()
+	f.uid = "me"
+	f.room = "1234"
+	f.slot = 1
+	f.status = "joined"
+	f.info = {"state": state, "startAt": f.now_ms + start_in_ms, "round": 1, "review": -1,
+		"problems": FileAccess.get_file_as_string("res://data/problems_example.csv"), "setName": "예시", "seed": 7}
+	f.players = {"me": {"slot": 1, "look": "1,2,3"}, "u0": {"slot": 0, "look": "0,1,0"}, "u2": {"slot": 2, "look": "2,4,5"}}
+	return f
+
+
+func _new_online(f: FakeLink, pilot: int) -> RaceScreen:
+	var sfx := Sfx.new()
+	root.add_child(sfx)
+	Sfx.muted = true
+	var r := RaceScreen.new()
+	root.add_child(r)
+	r.setup_online(ProblemSet.from_text(String(f.info["problems"])).items, f, sfx, Look.from_code("1,2,3"))
+	r.set_process(false)
+	r.autopilot = pilot
+	return r
+
+
+## 테스트 시계: 화면 한 프레임 + 서버 시계 같이
+func _tick(r: RaceScreen, f: FakeLink, dt: float = 1.0 / 60.0) -> void:
+	f.now_ms += dt * 1000.0
+	r.step(dt)
+
+
+func test_nicknames() -> void:
+	var js := FileAccess.get_file_as_string("res://web/src/nicknames.js")
+	check(js != "", "nicknames.js 읽기")
+	var lists: Array[PackedStringArray] = []
+	var re := RegEx.create_from_string("\\[([^\\]]*)\\]")
+	for m in re.search_all(js):
+		var words := PackedStringArray()
+		for w in m.get_string(1).split(","):
+			var t := w.strip_edges().trim_prefix("\"").trim_suffix("\"")
+			if t != "":
+				words.append(t)
+		lists.append(words)
+	check(lists.size() >= 2, "별명 목록 두 개")
+	if lists.size() >= 2:
+		check(Array(lists[0]) == Array(Nick.ADJ), "꾸밈말 목록이 웹과 같음")
+		check(Array(lists[1]) == Array(Nick.ANIMALS), "동물 목록이 웹과 같음")
+	var seen := {}
+	for slot in 30:
+		seen[Nick.make(slot, 12345)] = true
+	check(seen.size() == 30, "한 방 30명 별명이 모두 다름")
+	var text := "".join(Nick.ADJ) + "".join(Nick.ANIMALS)
+	var missing := ""
+	for ch in text:
+		if not Ui.has_char(ch) and not missing.contains(ch):
+			missing += ch
+	check(missing == "", "별명 글자 글꼴에 있음 [%s]" % missing)
+
+
+func test_interp() -> void:
+	var smp := [[1000.0, 10.0, 0.0, 20.0], [1200.0, 14.0, 2.0, 20.0]]
+	var a := RaceScreen.interp(smp, 1100.0)
+	check(is_equal_approx(a.x, 12.0) and is_equal_approx(a.y, 1.0), "두 위치 사이 잇기 %s" % a)
+	check(is_equal_approx(RaceScreen.interp(smp, 900.0).x, 10.0), "처음보다 이르면 처음 위치")
+	check(is_equal_approx(RaceScreen.interp(smp, 1450.0).x, 19.0), "끝 뒤는 속도로 앞질러")
+	check(is_equal_approx(RaceScreen.interp(smp, 5000.0).x, 24.0), "앞질러 그리기는 0.5초까지")
+
+
+func test_online_race() -> void:
+	var f := _fake_room("race", 3000.0)
+	var r := _new_online(f, -1)
+	check(r.player_slot == 1, "들어온 순서 칸(1번)")
+	var g := Track.grid_slot(1)
+	var p0 := r.track.project(r.kart.pos)
+	check(absf(float(p0["s"]) - (r.track.start_s + g.x)) < 0.5 and absf(float(p0["d"]) - g.y) < 0.5, "내 차가 출발선 뒤 내 칸에")
+	check(r.remotes.size() == 2, "친구 차 2대")
+	var g0 := Track.grid_slot(0)
+	var av0: Avatar = r.remotes["u0"]["node"]
+	check(av0.position.distance_to(r.track.world(r.track.start_s + g0.x, g0.y)) < 0.5, "친구 차도 자기 칸에")
+	check(absf(r.t_count - 3.0) < 0.01, "출발까지 3초(서버 시각 기준)")
+	check(r.hud.name_label != null and r.hud.name_label.text.contains(f.my_nick()), "내 별명 표시")
+	check(not r.hud.pause_btn.visible, "함께 달리기는 멈춤 없음")
+	# 출발 전에는 위치를 보내지 않는다
+	for i in 120:
+		_tick(r, f)
+	check(r.state == "count" and f.sent_pos.is_empty(), "출발 전 위치 안 보냄")
+	for i in 70:
+		_tick(r, f)
+	check(r.state == "race", "서버 출발 시각에 출발")
+	check(r.race_time < 0.2, "출발 직후 기록 0초 근처 %.2f" % r.race_time)
+	# 친구 u0: 초당 20m로 달리는 위치를 0.2초마다 받는다
+	var u0_s := 0.0
+	var acc := 0.0
+	var start_ms := f.now_ms
+	for i in 600:
+		acc += 1.0 / 60.0
+		if acc >= 0.2:
+			acc -= 0.2
+			u0_s += 4.0
+			f.put_pos("u0", u0_s, -18.0, 20.0, 1)
+		_tick(r, f)
+	var secs := (f.now_ms - start_ms) / 1000.0
+	var hz := f.sent_pos.size() / secs
+	check(hz > 4.5 and hz < 5.5, "위치 초당 5번 보냄 (%.1f)" % hz)
+	check(int(f.sent_pos[0]["r"]) == 1, "위치에 판 번호")
+	var rs := float(r.remotes["u0"]["s"])
+	check(absf(rs - (u0_s - 20.0 * 0.25)) < 4.5, "친구 차는 0.25초 늦게 이어 그림 (%.1f / %.1f)" % [rs, u0_s])
+	check(r.hud.tags.size() > 0, "친구 별명 띄움")
+	# 다른 판(지난 판) 위치는 무시
+	f.put_pos("u2", 999.0, 0.0, 0.0, 0)
+	_tick(r, f)
+	check(float(r.remotes["u2"]["s"]) < 50.0, "지난 판 위치는 무시")
+	# u2가 먼저 결승했다고 치면 순위에 들어간다
+	var rank_before := r._online_rank()
+	f.results["u2"] = {"time": 50.0, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
+	check(r._online_rank() == rank_before + 1, "먼저 결승한 친구는 앞 순위")
+	var res := {}
+	r.finished.connect(func(x: Dictionary) -> void: res.merge(x))
+	var frames := 0
+	while res.is_empty() and frames < 60 * 300:
+		_tick(r, f)
+		frames += 1
+	check(not res.is_empty(), "함께 달리기 완주")
+	check(f.sent_results.size() == 1, "결과는 한 번만 보냄 (%d)" % f.sent_results.size())
+	if f.sent_results.size() > 0:
+		var sr: Dictionary = f.sent_results[0]
+		check(String(sr["choices"]) == "3,2,0,2,1,1", "고른 답 보냄 %s" % sr["choices"])
+		check(int(sr["correct"]) == 6 and int(sr["round"]) == 1, "정답 수·판 번호")
+		check(absf(float(sr["time"]) - float(res["time"])) < 0.11, "기록 보냄")
+	check(bool(res["online"]) and not bool(res["dnf"]), "결과: 함께 달리기·완주")
+	check(int(res["rank"]) == 2, "순위: u2(50초) 다음 2등 (%d)" % int(res["rank"]))
+	var pos_after := f.sent_pos.size()
+	_tick(r, f)
+	check(f.sent_pos.size() == pos_after, "결승 뒤 위치 안 보냄")
+	r.queue_free()
+
+
+func test_online_end_and_late() -> void:
+	# 늦게 들어옴: 이미 2초 전에 출발한 방
+	var f := _fake_room("race", -2000.0)
+	var r := _new_online(f, -1)
+	_tick(r, f)
+	check(r.state == "race" and r.race_time > 1.9, "늦게 들어와도 같은 시계 (%.2f)" % r.race_time)
+	for i in 300:
+		_tick(r, f)
+	# 선생님이 [레이스 끝]
+	f.info["state"] = "done"
+	f.dirty = true
+	_tick(r, f)
+	check(r.state == "done" and r.dnf, "선생님이 끝내면 여기까지로 마침")
+	check(f.sent_results.size() == 1 and float(f.sent_results[0]["time"]) >= RaceScreen.DNF_TIME, "결승 못 함 기록 보냄")
+	r.queue_free()
+
+
+func test_online_screens() -> void:
+	var f := _fake_room("lobby", 0.0)
+	var items := ProblemSet.from_text(String(f.info["problems"])).items
+	# 대기실
+	var lobby := LobbyScreen.new()
+	lobby.theme = Ui.theme()
+	root.add_child(lobby)
+	lobby.setup(f)
+	check(lobby.count_label.text.contains("3명"), "대기실 인원 %s" % lobby.count_label.text)
+	check(lobby.nick_list.text.contains(f.my_nick() + " (나)"), "내 별명 표시")
+	var fired := [false]
+	lobby.changed.connect(func() -> void: fired[0] = true)
+	lobby._process(0.0)
+	check(not fired[0], "대기실 그대로")
+	f.info["state"] = "race"
+	f.dirty = true
+	lobby._process(0.0)
+	check(fired[0], "선생님 [출발] → 대기실이 알림")
+	# 복기: 선생님이 넘기는 문제 따라가기
+	f.info["state"] = "done"
+	var result := {"time": 170.0, "correct": 4, "choices": [3, 0, 0, 2, 3, 1], "dnf": false}
+	f.results["u0"] = {"time": 160.0, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
+	f.results["u2"] = {"time": 999.9, "correct": 2, "choices": "0,0,0,0,0,0", "round": 1}
+	var rv := OnlineReviewScreen.new()
+	rv.theme = Ui.theme()
+	root.add_child(rv)
+	rv.setup(f, items, result)
+	check(rv.my_rank() == 2, "복기 순위 2 (%d)" % rv.my_rank())
+	check(rv.finished_count() == 1, "결승한 친구 수(결승 못 한 친구 빼고)")
+	check(rv.head.text.contains("정답 4 / 6"), "내 정답 수")
+	check(rv.teacher_index() == -1 and rv.body is ScrollContainer, "복기 전: 내 답 목록")
+	f.info["state"] = "review"
+	f.info["review"] = 1
+	f.dirty = true
+	rv._process(0.0)
+	check(rv.teacher_index() == 1 and not (rv.body is ScrollContainer), "선생님이 2번 문제 → 내 화면도 2번")
+	check(rv.sub.text.contains("2 / 6"), "몇 번 문제인지")
+	var labels := _all_text(rv.body)
+	check(labels.contains("내 답은 A"), "내 답(A) 표시")
+	check(labels.contains("생각해 보기"), "오답이면 오개념")
+	f.info["review"] = -1
+	f.dirty = true
+	rv._process(0.0)
+	check(rv.body is ScrollContainer, "요약이면 다시 목록")
+	var moved := [false]
+	rv.changed.connect(func() -> void: moved[0] = true)
+	f.info["state"] = "lobby"
+	f.info["round"] = 2
+	f.dirty = true
+	rv._process(0.0)
+	check(moved[0], "선생님 [다음 판] → 대기실로")
+	# 새로고침해서 들어온 경우: 서버에 저장된 내 결과로 복기
+	f.info["state"] = "review"
+	f.info["round"] = 1
+	f.results["me"] = {"time": 175.5, "correct": 5, "choices": "3,2,0,2,1,-1", "round": 1}
+	var rv2 := OnlineReviewScreen.new()
+	root.add_child(rv2)
+	rv2.setup(f, items, {})
+	check(rv2.my_correct == 5 and rv2.my_choices[5] == -1, "서버 결과로 복기")
+	# 입장 화면
+	var j := JoinScreen.new()
+	root.add_child(j)
+	j.setup("4821")
+	check(j.code == "4821" and not j.go_btn.disabled, "QR 방 번호 미리 채움")
+	var got := [""]
+	j.join.connect(func(c: String) -> void: got[0] = c)
+	j._key("◀")
+	check(j.go_btn.disabled, "3자리면 못 들어감")
+	j._key("7")
+	j.submit()
+	check(got[0] == "4827", "번호 보내기")
+	j.set_status("없는 방 번호예요", true)
+	check(not j.busy, "실패하면 다시 누를 수 있음")
+	# 새 화면 글자가 모두 글꼴에 있는지
+	var text := _all_text(lobby) + _all_text(rv) + _all_text(j)
+	var tt := TitleScreen.new()
+	root.add_child(tt)
+	tt.setup(6, [] as Array[String], true)
+	text += _all_text(tt) + "함께 달리기는 웹 주소에서만 돼요연결하는 중…방이 가득 찼어요(30명)선생님이 방을 닫았어요없는 방 번호예요. 선생님 화면의 번호를 확인해요연결하지 못했어요. 인터넷을 확인하고 다시 해 봐요방의 문제를 읽지 못했어요. 선생님께 알려 주세요레이스 끝!결승 전에 끝났어요선생님이 레이스를 끝냈어요나:"
+	var missing := ""
+	for ch in text:
+		if ch == "\n" or ch == "\r":
+			continue
+		if not Ui.has_char(ch) and not missing.contains(ch):
+			missing += ch
+	check(missing == "", "함께 달리기 화면 글자 글꼴에 있음 [%s]" % missing)
+	for n in [lobby, rv, rv2, j, tt]:
+		n.queue_free()
+
+
+func test_online_main_flow() -> void:
+	var f := _fake_room("lobby", 6000.0)
+	var m: Control = load("res://scripts/main.gd").new()
+	m.link = f
+	root.add_child(m)
+	m.online_route()
+	check(m.screen is LobbyScreen, "대기실로")
+	f.info["state"] = "race"
+	f.dirty = true
+	m.online_route()
+	check(m.screen is RaceScreen, "출발 → 레이스")
+	f.results["me"] = {"time": 170.0, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
+	m.online_route()
+	check(m.screen is OnlineReviewScreen, "이미 결승했으면 복기")
+	f.info.erase("problems")
+	f.info["problems"] = "망가진 내용"
+	m.online_route()
+	check(m.screen is JoinScreen, "문제를 못 읽으면 입장 화면에 알림")
+	f.info["problems"] = FileAccess.get_file_as_string("res://data/problems_example.csv")
+	f.status = "error"
+	f.error = "선생님이 방을 닫았어요"
+	m.online_route()
+	check(m.screen is JoinScreen and (m.screen as JoinScreen).status_label.text == "선생님이 방을 닫았어요", "방이 닫히면 알림")
+	m.queue_free()
+
+
+func _all_text(n: Node) -> String:
+	var t := ""
+	if n is Label:
+		t += (n as Label).text
+	elif n is Button:
+		t += (n as Button).text
+	for c in n.get_children():
+		t += _all_text(c)
+	return t

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>소인수 레이싱 · 교사 콘솔</title>
+<link rel="stylesheet" href="teacher.css">
+</head>
+<body>
+<header>
+  <h1>소인수 레이싱 <small>교사 콘솔</small></h1>
+  <p id="status" class="status" role="status"></p>
+</header>
+<main>
+  <section data-step="wait"><p class="big">연결하는 중…</p></section>
+
+  <section data-step="set" hidden>
+    <h2>1. 문제 세트 고르기</h2>
+    <div id="sets" class="sets"></div>
+    <label class="upload">또는 내 문제 파일(CSV) 올리기 <input id="csv-file" type="file" accept=".csv,text/csv"></label>
+    <p class="hint">CSV 열: 번호,문제,A,B,C,D,정답,해설,생각시간,오개념A,오개념B,오개념C,오개념D · 지수는 2^3, 2^□ 처럼 써도 돼요</p>
+    <div id="preview-box" hidden>
+      <h3 id="preview-title"></h3>
+      <ol id="preview"></ol>
+      <p id="errors" class="bad"></p>
+      <button id="make-room" class="go">2. 이 문제로 방 만들기</button>
+    </div>
+  </section>
+
+  <section data-step="lobby" hidden>
+    <div class="join">
+      <canvas id="qr" width="360" height="360"></canvas>
+      <div>
+        <p class="label">방 번호</p>
+        <p id="room-code" class="code"></p>
+        <p class="hint">QR을 찍거나, 게임에서 [함께 달리기] → 방 번호를 넣어요</p>
+        <p id="join-url" class="url"></p>
+        <p id="set-name" class="hint"></p>
+        <p id="count" class="count"></p>
+      </div>
+    </div>
+    <div id="nicks" class="nicks"></div>
+    <div class="row">
+      <button id="start" class="go">출발! (6초 뒤)</button>
+      <button id="close" class="quiet">방 닫기</button>
+    </div>
+  </section>
+
+  <section data-step="race" hidden>
+    <h2 id="race-title"></h2>
+    <p id="finish-count" class="count"></p>
+    <ol id="ranking" class="ranking"></ol>
+    <div class="row">
+      <button id="end" class="quiet">레이스 끝내기</button>
+      <button id="to-review" class="go">전자칠판 복기 시작</button>
+      <button id="again" class="quiet">한 판 더</button>
+      <button id="csv" class="quiet">결과 CSV 받기</button>
+      <button id="close2" class="quiet">방 닫기</button>
+    </div>
+  </section>
+
+  <section data-step="review" hidden>
+    <div class="review-head">
+      <button id="prev" class="nav">◀ 이전</button>
+      <span id="review-pos"></span>
+      <button id="next" class="nav">다음 ▶</button>
+    </div>
+    <div id="review-body"></div>
+    <div class="row">
+      <button id="again2" class="quiet">한 판 더</button>
+      <button id="csv2" class="quiet">결과 CSV 받기</button>
+      <button id="close3" class="quiet">방 닫기</button>
+    </div>
+  </section>
+</main>
+<script src="teacher.js"></script>
+</body>
+</html>
