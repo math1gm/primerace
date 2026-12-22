@@ -39,6 +39,7 @@ var _flash_t := 0.0
 var _fps_acc := 0.0
 var _fps_n := 0
 var name_label: Label
+var minimap: MiniMap
 var tags: Array[PanelContainer] = []
 const MAX_TAGS := 8   # 별명은 가까운 친구 8명까지만(화면이 복잡하지 않게)
 
@@ -86,6 +87,11 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 		add_child(p)
 		opt_boxes.append(p)
 		opt_labels.append(l)
+
+	# 전체 코스 지도(오른쪽, 보기 칸 아래). 해설 패널이 뜨면 그 아래에 가려진다.
+	minimap = MiniMap.new()
+	minimap.position = Vector2(W - 8 - MiniMap.SIZE, 140)
+	add_child(minimap)
 
 	# 피드백
 	fb_panel = Ui.panel(Pal.BG, Pal.GOOD)

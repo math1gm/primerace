@@ -36,6 +36,7 @@ func _run() -> void:
 	test_online_end_and_late()
 	test_online_screens()
 	test_online_main_flow()
+	test_sets_and_minimap()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -757,3 +758,35 @@ func _all_text(n: Node) -> String:
 	for c in n.get_children():
 		t += _all_text(c)
 	return t
+
+
+func test_sets_and_minimap() -> void:
+	var idx = JSON.parse_string(FileAccess.get_file_as_string("res://web/public/sets/index.json"))
+	check(idx is Array and (idx as Array).size() == 4, "문제 세트 4개")
+	var text := ""
+	for e in idx:
+		var ps := ProblemSet.from_text(FileAccess.get_file_as_string("res://web/public/sets/" + String(e["file"])))
+		check(ps.errors.is_empty() and ps.size() == 6, "%s 6문제 오류 없음 %s" % [e["file"], ps.errors])
+		for it in ps.items:
+			text += String(it["question"]) + String(it["explain"]) + "".join(it["options"]) + "".join(it["miscon"])
+			check(not String(it["question"]).contains("^"), "지수 위 첨자로 %s" % it["question"])
+		check(Track.build(ps.items, Kart.TOP).sections.size() == 6, "%s 코스 만들기" % e["file"])
+	var missing := ""
+	for ch in text:
+		if not Ui.has_char(ch) and not missing.contains(ch):
+			missing += ch
+	check(missing == "", "새 세트 글자 글꼴에 있음 [%s]" % missing)
+	var r := _new_race(29, -1)
+	r.step(1.0 / 60.0)
+	var mm := r.hud.minimap
+	check(mm.line.size() > 50 and mm.forks.size() == 6, "코스 지도 선·갈림길 6개")
+	var inside := true
+	for p in mm.line:
+		inside = inside and p.x >= 0 and p.y >= 0 and p.x < mm.size.x and p.y < mm.size.y
+	check(inside, "코스 지도가 칸 안에")
+	check(mm.others.size() == 29, "다른 차 29대 점")
+	var before := mm.me
+	for i in 600:
+		r.step(1.0 / 60.0)
+	check(mm.me != before, "내 위치 점이 움직임")
+	r.queue_free()

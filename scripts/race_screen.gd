@@ -133,6 +133,8 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	hud = RaceHud.new()
 	add_child(hud)
 	hud.setup(problems.size(), bot_count > 0 or link != null)
+	hud.minimap.setup_track(track)
+	hud.minimap.position.x = 640 - 8 - hud.minimap.size.x  # 오른쪽 끝에 붙이기
 	if link != null:
 		hud.set_name_tag(link.my_nick())
 		hud.pause_btn.visible = false  # 함께 달릴 때는 멈춤 없음(모두 같은 시계)
@@ -691,6 +693,12 @@ func _update_hud() -> void:
 	var backwards := absf(wrapf(kart.yaw - track.yaw_at(s), -PI, PI)) > 1.9 and kart.speed > 2.0
 	hud.update_race(race_time, kart.speed, si, problems[si] if si >= 0 else {}, shown_lane, phase, kart.in_dungeon, _rank(), backwards)
 	hud.update_gauge(kart.gauge, kart.super_t / Kart.SUPER_TIME, track.in_lanes(s) >= 0)
+	var cars: Array[Vector3] = []
+	for n in bot_nodes:
+		cars.append(n.position)
+	for uid in remotes:
+		cars.append((remotes[uid]["node"] as Node3D).position)
+	hud.minimap.set_cars(kart.pos, s, cars)
 	if si != fb_section:
 		hud.hide_feedback()
 
