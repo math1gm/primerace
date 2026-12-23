@@ -11,6 +11,15 @@ static var _cache: Dictionary = {}
 static var _mats: Dictionary = {}
 
 
+## 테마가 바뀌면 색을 다시 칠하도록 저장해 둔 것을 비운다
+static func forget() -> void:
+	for k: String in _cache:
+		if _cache[k] is Node:
+			(_cache[k] as Node).free()
+	_cache.clear()
+	_mats.clear()
+
+
 static func model(path: String) -> Node3D:
 	if not _cache.has(path):
 		var ps: PackedScene = load(DIR + path)
@@ -22,6 +31,8 @@ static func model(path: String) -> Node3D:
 
 ## MultiMesh용: 모델 안 메시들을 하나로 합친 메시(노드 변환 반영)와 크기
 static func merged_mesh(path: String) -> ArrayMesh:
+	if path.begins_with("code/"):
+		return LandProps.mesh(path)
 	var key := "mesh:" + path
 	if _cache.has(key):
 		return _cache[key]
@@ -105,7 +116,7 @@ static func _fixed(m: StandardMaterial3D) -> StandardMaterial3D:
 		return _mats[m]
 	var f := m.duplicate() as StandardMaterial3D
 	if f.albedo_texture == null:
-		var named := String(NAMED.get(m.resource_name, ""))
+		var named := String((Land.NAMED[Land.now] as Dictionary).get(m.resource_name, NAMED.get(m.resource_name, "")))
 		# Kenney 색 값은 sRGB로 만든 것인데 glTF 규칙대로 선형으로 읽혀 밝아지므로 되돌린 뒤 팔레트에 맞춘다
 		f.albedo_color = Color("#" + named) if named != "" else nearest(f.albedo_color.srgb_to_linear())
 	f.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST

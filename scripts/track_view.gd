@@ -416,8 +416,9 @@ func _build_wall_shadows() -> void:
 
 ## 먼 산(코드). 나무·소품은 Scenery(Kenney 모델)가 놓는다.
 func _build_scenery() -> void:
-	if Real.on:
+	if Real.on and Land.now != Land.CITY and Land.now != Land.DESERT:
 		return  # 먼 산은 하늘 그림에 있다
+	Land.raw = true  # 먼 풍경은 테마마다 색을 직접 고른다
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var ms := MeshKit.begin()
@@ -432,9 +433,44 @@ func _build_scenery() -> void:
 		var base := center + Vector3(cos(a) * r, -1.0, sin(a) * r)
 		var rad := rng.randf_range(260.0, 400.0)
 		var h := rng.randf_range(180.0, 320.0)
-		MeshKit.cone(ms, base, rad, h, 7, Pal.MOUNTAIN, Pal.TUNNEL_WALL)
-		MeshKit.cone(ms, base + Vector3(0, h * 0.72, 0), rad * 0.28, h * 0.28, 7, Pal.MOUNTAIN_SNOW, Pal.WALL_SIDE)
+		match Land.now:
+			Land.DESERT:
+				_mesa(ms, base, rad, h * 0.5)
+			Land.CITY:
+				_skyline(ms, base, rad, h * 0.75, rng)
+			Land.SNOW:
+				MeshKit.cone(ms, base, rad, h, 7, Pal.WALL_SIDE, Pal.LINE)
+				MeshKit.cone(ms, base + Vector3(0, h * 0.4, 0), rad * 0.6, h * 0.6, 7, Pal.TEXT, Pal.WALL_TOP)
+			_:
+				MeshKit.cone(ms, base, rad, h, 7, Pal.MOUNTAIN, Pal.TUNNEL_WALL)
+				MeshKit.cone(ms, base + Vector3(0, h * 0.72, 0), rad * 0.28, h * 0.28, 7, Pal.MOUNTAIN_SNOW, Pal.WALL_SIDE)
+	Land.raw = false
 	_add(MeshKit.finish(ms), "Mountains")
+
+
+## 꼭대기가 평평한 사막 바위산
+func _mesa(st: SurfaceTool, base: Vector3, r: float, h: float) -> void:
+	for lv in 2:
+		var y0 := h * 0.55 * lv
+		var y1 := h * (0.55 if lv == 0 else 1.0)
+		var r0 := r * (0.8 if lv == 0 else 0.42)
+		var r1 := r * (0.5 if lv == 0 else 0.36)
+		for i in 9:
+			var a0 := TAU * i / 9.0
+			var a1 := TAU * (i + 1) / 9.0
+			var d0 := Vector3(cos(a0), 0, sin(a0))
+			var d1 := Vector3(cos(a1), 0, sin(a1))
+			var col := (Pal.WOOD_TOP if lv == 0 else Pal.SAND) if d0.x + d1.x < 0.2 else Pal.WOOD_SIDE
+			MeshKit.quad(st, base + d0 * r0 + Vector3(0, y0, 0), base + d0 * r1 + Vector3(0, y1, 0), base + d1 * r1 + Vector3(0, y1, 0), base + d1 * r0 + Vector3(0, y0, 0), col)
+			MeshKit.tri(st, base + Vector3(0, y1, 0), base + d1 * r1 + Vector3(0, y1, 0), base + d0 * r1 + Vector3(0, y1, 0), Pal.SAND)
+
+
+## 멀리 보이는 고층 빌딩 무리
+func _skyline(st: SurfaceTool, base: Vector3, r: float, h: float, rng: RandomNumberGenerator) -> void:
+	for i in 9:
+		var p := base + Vector3(rng.randf_range(-r, r), 0, rng.randf_range(-r, r))
+		var size := Vector3(rng.randf_range(50, 90), h * rng.randf_range(0.35, 1.0), rng.randf_range(50, 90))
+		MeshKit.box(st, Transform3D(Basis(), p + Vector3(0, size.y * 0.5, 0)), size, Pal.WALL_SIDE, Pal.WALL_SIDE, Pal.LINE)
 
 
 func _clear_of_road(p: Vector3, margin: float) -> bool:

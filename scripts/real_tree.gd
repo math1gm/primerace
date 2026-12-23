@@ -9,6 +9,11 @@ const FULL: Array[Vector2] = [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vecto
 static var _cache: Dictionary = {}
 
 
+## 테마가 바뀌면 재질을 다시 고르게
+static func forget() -> void:
+	_cache.clear()
+
+
 static func is_pine(path: String) -> bool:
 	return path.contains("pine") or path.contains("cone")
 
@@ -144,7 +149,7 @@ static func tuft() -> ArrayMesh:
 			var x := Vector3(cos(k * PI * 0.5 + 0.4), 0, sin(k * PI * 0.5 + 0.4)) * 0.5
 			_card(st, [-x, x, x + Vector3.UP, -x + Vector3.UP], up, [0.75, 0.75, 1.05, 1.05], 0.8)
 		var m := st.commit()
-		m.surface_set_material(0, Real.leaves("tuft.png", Color(1.0, 1.0, 0.9), 0.05))
+		m.surface_set_material(0, Real.leaves("tuft.png", Color(1.0, 1.0, 0.9) if Land.now != Land.DESERT else Color(1.9, 1.35, 0.9), 0.05))
 		_cache["tuft"] = m
 	return _cache["tuft"]
 
@@ -166,3 +171,33 @@ static func bush() -> ArrayMesh:
 		m.surface_set_material(0, Real.leaves("leaves.png", Color(0.95, 1.0, 0.85)))
 		_cache["bush"] = m
 	return _cache["bush"]
+
+
+## 야자수: LandProps의 줄기 + 바늘잎 그림을 늘인 잎
+static func palm() -> ArrayMesh:
+	if not _cache.has("palm"):
+		var wood := SurfaceTool.new()
+		wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var p: Array[Vector3] = [Vector3(0, -0.02, 0), Vector3(0.03, 0.35, 0), Vector3(0.09, 0.7, 0.01), Vector3(0.18, 1.0, 0.02)]
+		for i in 3:
+			_limb(wood, p[i], p[i + 1], 0.026 - i * 0.004, 0.022 - i * 0.004, 7)
+		var leaf := SurfaceTool.new()
+		leaf.begin(Mesh.PRIMITIVE_TRIANGLES)
+		LandProps.palm_fronds(p[3], func(root: Vector3, mid: Vector3, tip: Vector3, side: Vector3, _k: int) -> void:
+			var sd := side * 1.5
+			for sgn: float in [-1.0, 1.0]:
+				var out := sd * sgn + Vector3(0, -0.05, 0)
+				var n: Array[Vector3] = []
+				for i in 4:
+					n.append((Vector3.UP + (tip - root) * 0.8 + side * sgn * 3.0).normalized())
+				var sh: Array[float] = [0.85, 1.0, 1.0, 0.85]
+				var v := 0.5 + 0.38 * sgn
+				_card(leaf, [root, mid, mid + out, root + out * 0.6], n, sh, 0.8, [Vector2(0, 0.5), Vector2(0.5, 0.5), Vector2(0.5, v), Vector2(0, v)])
+				_card(leaf, [mid, tip, tip + out * 0.7, mid + out], n, sh, 0.8, [Vector2(0.5, 0.5), Vector2(1, 0.5), Vector2(1, v), Vector2(0.5, v)]))
+		var out := ArrayMesh.new()
+		wood.commit(out)
+		leaf.commit(out)
+		out.surface_set_material(0, Real.bark())
+		out.surface_set_material(1, Real.leaves("needles.png", Color(1.35, 1.2, 0.75)))
+		_cache["palm"] = out
+	return _cache["palm"]

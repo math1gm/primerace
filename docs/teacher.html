@@ -23,7 +23,10 @@
       <h3 id="preview-title"></h3>
       <ol id="preview"></ol>
       <p id="errors" class="bad"></p>
-      <button id="make-room" class="go">2. 이 문제로 방 만들기</button>
+      <h2>2. 코스와 테마 고르기</h2>
+      <div data-pick="course" class="sets" role="group" aria-label="코스"></div>
+      <div data-pick="theme" class="sets" role="group" aria-label="테마"></div>
+      <button id="make-room" class="go">3. 이 문제로 방 만들기</button>
     </div>
   </section>
 
@@ -44,6 +47,11 @@
       <button id="start" class="go">출발! (6초 뒤)</button>
       <button id="close" class="quiet">방 닫기</button>
     </div>
+    <details class="land">
+      <summary>코스·테마 바꾸기 (출발 전까지)</summary>
+      <div data-pick="course" class="sets" role="group" aria-label="코스"></div>
+      <div data-pick="theme" class="sets" role="group" aria-label="테마"></div>
+    </details>
   </section>
 
   <section data-step="race" hidden>

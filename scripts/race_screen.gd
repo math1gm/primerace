@@ -27,6 +27,7 @@ var track: Track
 var view: TrackView
 var kart := Kart.new()
 var cam: Camera3D
+var snow: CPUParticles3D = null  # 설원 테마에서만
 var avatar: Avatar
 var cam_yaw := 0.0
 var hud: RaceHud
@@ -75,16 +76,17 @@ var touch_right := {}
 func setup_online(probs: Array[Dictionary], net: NetLink, sound: Sfx, look: Look) -> void:
 	link = net
 	round_no = net.round_no()
-	setup(probs, 0, sound, look)
+	setup(probs, 0, sound, look, net.course(), net.theme())
 
 
-func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = null) -> void:
+func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = null, course: int = 0, theme: int = 0) -> void:
+	Land.use(theme)
 	problems = probs
 	sfx = sound
 	my_look = look if look != null else Look.make(0, 0, 0)
 	size = Vector2(640, 360)
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	track = Track.build(problems, Kart.TOP)
+	track = Track.build(problems, Kart.TOP, course)
 	for i in problems.size():
 		choices.append(-1)
 		judged.append(false)
@@ -99,7 +101,7 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	world.add_child(sun)
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Pal.SKY
+	e.background_color = Land.sky()
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("#c7dcd0")
 	e.ambient_light_energy = 0.4
@@ -125,6 +127,9 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	world.add_child(my_shadow)
 	dust = _make_dust()
 	cam.add_child(dust)
+	if Land.now == Land.SNOW:
+		snow = _make_snow()
+		world.add_child(snow)
 
 	if link != null:
 		player_slot = clampi(link.slot, 0, 29)
@@ -172,6 +177,31 @@ func _make_dust() -> CPUParticles3D:
 	p.initial_velocity_min = 0.2
 	p.initial_velocity_max = 0.5
 	p.emitting = false
+	return p
+
+
+## 설원 눈송이(흰 상자, 투명도 없음). 카메라 둘레에만 내리고 터널 안에서는 그친다.
+func _make_snow() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var q := BoxMesh.new()
+	q.size = Vector3(0.07, 0.07, 0.07)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Pal.TEXT
+	q.material = m
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.amount = 160
+	p.lifetime = 4.0
+	p.preprocess = 4.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(18.0, 1.0, 22.0)
+	p.local_coords = true  # 빨리 달려도 눈이 뒤로 다 흘러가 버리지 않게
+	p.direction = Vector3(0.2, -1, 0.1)
+	p.spread = 12.0
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_min = 2.0
+	p.initial_velocity_max = 3.2
 	return p
 
 
@@ -694,6 +724,11 @@ func _update_camera(dt: float) -> void:
 		shake = maxf(0.0, shake - dt)
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * shake * 0.3
 	cam.position = want + off
+	if snow != null:
+		var at := float(proj["s"])
+		snow.position = cam.position + Vector3(0, 7.0, 0) + Vector3(0, 0, -14).rotated(Vector3.UP, cam_yaw)
+		snow.rotation.y = cam_yaw
+		snow.visible = not track.in_tunnel(at) and not track.in_fork_tunnel(at)
 	var fwd := Vector3(0, 0, -1).rotated(Vector3.UP, cam_yaw)
 	var target := kart.pos + fwd * 7.0 + Vector3(0, 1.2, 0)
 	if cam.position.distance_to(target) > 0.1:

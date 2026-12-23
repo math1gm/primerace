@@ -41,3 +41,7 @@ button:focus-visible { outline:4px solid var(--gold); }
 .explain { font-size:30px; } .miscon { font-size:26px; color:var(--gold); } .ask { font-size:26px; color:var(--quiet); }
 .summary { font-size:24px; } .summary li { display:grid; grid-template-columns:1fr 300px 80px; gap:16px; align-items:center; margin:8px 0; }
 .summary .bar i { background:var(--good); }
+.pick { min-width:200px; } .pick[aria-pressed="true"] { background:var(--gold); color:var(--bg); border-color:var(--text); }
+.pick[aria-pressed="true"] span { color:var(--bg); }
+[data-pick] { margin-bottom:12px; } #make-room { margin-top:12px; }
+.land { margin-top:24px; } .land summary { cursor:pointer; padding:12px 0; font-size:22px; color:var(--quiet); }

@@ -13,7 +13,15 @@ const TREE_SEEN := 420.0
 const TUFT_SEEN := 65.0
 const SHADOW_FAR := 90.0
 
-enum { PAINT, ASPHALT, GRASS, CONCRETE, WATER, SAND, GLOW }
+enum { PAINT, ASPHALT, GRASS, CONCRETE, WATER, SAND, GLOW, SNOW, GLASS, MATTE }
+
+## 테마별 땅 재질(LOOKS보다 먼저 본다)
+const LAND_LOOKS := [
+	{},
+	{"1ebc73": [SNOW, "e9eef4"], "239063": [SNOW, "e9eef4"], "165a4c": [SNOW, "cfd8e2"], "4d9be6": [SNOW, "a9c6d4"], "e6904e": [SNOW, "d8dde2"]},
+	{"1ebc73": [SAND, "b2916b"], "239063": [SAND, "b2916b"], "165a4c": [SAND, "8f6a4a"]},
+	{"1ebc73": [CONCRETE, "8a8985"], "239063": [CONCRETE, "8a8985"], "165a4c": [CONCRETE, "686764"]},
+]
 
 ## 팔레트 색 → [재질, 실제 색]. 없는 색은 페인트로 보고 채도만 조금 낮춘다.
 const LOOKS := {
@@ -79,7 +87,23 @@ void fragment() {
 		ROUGHNESS = 0.08;
 		SPECULAR = 0.6;
 	} else if (kind == 5) {
-		col *= texture(asphalt, uv * 0.3).r * 4.67;
+		// 모래: 바람 물결
+		float wave = sin(uv.x * 2.1 + uv.y * 3.4 + broad * 5.0) * 0.5 + 0.5;
+		col *= mix(1.0, texture(asphalt, uv * 0.3).r * 4.67, 0.35) * mix(0.9, 1.06, wave) * mix(0.85, 1.1, clamp(broad - 0.5, 0.0, 1.0));
+	} else if (kind == 7) {
+		// 눈: 넓게 물결치는 밝기와 고운 반짝임
+		float drift = texture(concrete, uv * 0.035).r * 4.67;
+		col *= mix(0.86, 1.04, clamp(drift - 0.5, 0.0, 1.0)) * mix(0.94, 1.06, texture(asphalt, uv * 0.9).r);
+		ROUGHNESS = 0.7;
+	} else if (kind == 8) {
+		// 유리창: 창틀과 하늘 반사
+		vec2 f = fract(uv * vec2(0.8, 0.62));
+		float frame = step(f.x, 0.06) + step(f.y, 0.05);
+		col = mix(col, vec3(0.35), clamp(frame, 0.0, 1.0));
+		ROUGHNESS = frame > 0.0 ? 0.7 : 0.08;
+		METALLIC = frame > 0.0 ? 0.0 : 0.55;
+	} else if (kind == 9) {
+		col *= mix(0.9, 1.08, clamp(broad - 0.5, 0.0, 1.0));
 	} else if (kind == 6) {
 		EMISSION = col * 0.9;
 	} else {
@@ -100,14 +124,17 @@ uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float cut = 0.42;
 uniform float sway = 0.012;
+uniform float snow = 0.0;
 varying vec3 vn;
 varying float shade;
+varying float up;
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float t = TIME * 1.3 + w.x * 0.21 + w.z * 0.17;
 	VERTEX.x += (sin(t) + 0.5 * sin(t * 2.7 + VERTEX.y * 9.0)) * sway * COLOR.g;
 	vn = (MODELVIEW_NORMAL_MATRIX * NORMAL);
+	up = normalize(NORMAL).y;
 	shade = COLOR.r;    // 나무 안쪽·아래쪽은 어둡게
 }
 
@@ -115,7 +142,9 @@ void fragment() {
 	vec4 c = texture(tex, UV);
 	ALPHA = c.a;  // 멀리서도 잎이 줄지 않게 가져오기 설정에서 밉맵의 투명도 비율을 지킨다
 	ALPHA_SCISSOR_THRESHOLD = cut;
-	ALBEDO = c.rgb * tint * shade;
+	vec3 col = c.rgb * tint * shade;
+	col = mix(col, vec3(0.78, 0.83, 0.90) * (0.55 + 0.45 * shade), snow * smoothstep(0.0, 0.55, up + (c.g - 0.12) * 1.5));
+	ALBEDO = col;
 	NORMAL = normalize(vn);
 	BACKLIGHT = c.rgb * tint * shade * 0.45;
 	ROUGHNESS = 0.8;
@@ -243,7 +272,8 @@ static func surface() -> ShaderMaterial:
 
 
 static func leaves(name: String, tint: Color, sway: float = 0.012) -> ShaderMaterial:
-	return _shader("leaf %s %s" % [name, tint], LEAF_CODE, {"tex": tex(name), "tint": tint, "sway": sway})
+	var snow := 0.85 if Land.now == Land.SNOW else 0.0
+	return _shader("leaf %s %s %s" % [name, tint, snow], LEAF_CODE, {"tex": tex(name), "tint": tint, "sway": sway, "snow": snow})
 
 
 static func car() -> ShaderMaterial:
@@ -276,7 +306,15 @@ static func front(a: Vector3, b: Vector3, c: Vector3) -> Vector3:
 
 ## MeshKit 정점 색: rgb = 실제 색, a = 재질 번호/16
 static func paint(c: Color) -> Color:
-	var row: Array = LOOKS.get(c.to_html(false), [])
+	var h := c.to_html(false)
+	if Land.raw:  # 길가 물건: 유리창 말고는 무광 색
+		if h == "8fd3ff" or h == "4d9be6":
+			return Color(0.34, 0.44, 0.54, GLASS / 16.0)
+		var grey := c.get_luminance()
+		var m := c.lerp(Color(grey, grey, grey), 0.35).darkened(0.12)
+		m.a = MATTE / 16.0
+		return m
+	var row: Array = (LAND_LOOKS[Land.now] as Dictionary).get(h, LOOKS.get(h, []))
 	var out: Color
 	if row.is_empty():
 		out = c.lerp(Color(c.get_luminance(), c.get_luminance(), c.get_luminance()), 0.25)
@@ -334,3 +372,18 @@ static func light(sun: DirectionalLight3D, e: Environment) -> void:
 	e.fog_density = 0.0016
 	e.fog_sky_affect = 0.0
 	e.fog_sun_scatter = 0.1
+	match Land.now:
+		Land.SNOW:
+			sun.light_color = Color(1.0, 0.96, 0.92)
+			sun.light_energy = 1.05
+			e.ambient_light_energy = 0.5
+			e.fog_light_color = Color(0.80, 0.85, 0.90)
+			e.fog_density = 0.0030
+		Land.DESERT:
+			sun.light_color = Color(1.0, 0.90, 0.74)
+			sun.light_energy = 1.7
+			e.fog_light_color = Color(0.85, 0.76, 0.64)
+			e.fog_density = 0.0014
+		Land.CITY:
+			e.fog_light_color = Color(0.72, 0.76, 0.80)
+			e.fog_density = 0.0024

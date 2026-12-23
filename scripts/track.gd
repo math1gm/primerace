@@ -38,7 +38,7 @@ const GRID_STAGGER := 2.0   # 홀수 칸은 2m 더 뒤(옆 차와 겹쳐 보이�
 
 ## 볼거리 구간 틀. 모두 들어간 방향 그대로 나온다(트랙이 한쪽으로 휘어 겹치지 않게).
 ## ["S", 길이] 직선, ["L"/"R", 각도, 반지름] 곡선, ["TUN", 길이] 산 터널,
-## ["SPLIT", 길이] 좌우 갈래길, ["BRIDGE", 길이] 강 위 고가도로
+## ["SPLIT", 길이] 좌우 갈래길, ["BRIDGE", 길이] 강 위 고가도로, ["HIGH", 길이] 땅 위 고가도로
 const FEATURES := [
 	{"name": "S자 곡선", "cmds": [["S", 40], ["L", 45, 90], ["S", 60], ["R", 90, 90], ["S", 60], ["L", 45, 90]]},
 	{"name": "산 터널", "cmds": [["S", 40], ["R", 35, 120], ["S", 30], ["TUN", 180], ["S", 30], ["L", 35, 120]]},
@@ -46,6 +46,27 @@ const FEATURES := [
 	{"name": "좌우 갈래길", "cmds": [["S", 40], ["L", 30, 150], ["S", 20], ["SPLIT", 260], ["S", 20], ["R", 30, 150]]},
 	{"name": "강 위 고가도로", "cmds": [["S", 40], ["R", 40, 110], ["S", 20], ["BRIDGE", 340], ["S", 20], ["L", 40, 110]]},
 	{"name": "급커브", "cmds": [["S", 40], ["L", 100, 70], ["S", 50], ["R", 100, 70]]},
+	# 여기부터 코스 1~4에서 쓰는 구간
+	{"name": "지그재그", "cmds": [["S", 40], ["R", 60, 80], ["S", 50], ["L", 120, 80], ["S", 60], ["R", 60, 80]]},
+	{"name": "거꾸로 급커브", "cmds": [["S", 40], ["R", 100, 70], ["S", 50], ["L", 100, 70]]},
+	{"name": "물결 길", "cmds": [["S", 30], ["L", 35, 75], ["R", 70, 75], ["L", 70, 75], ["R", 70, 75], ["L", 35, 75]]},
+	{"name": "거꾸로 입체 교차", "cmds": [["S", 140], ["R", 270, 60], ["S", 120], ["R", 90, 60]]},
+	{"name": "긴 고가도로", "cmds": [["S", 40], ["L", 30, 150], ["S", 20], ["HIGH", 380], ["S", 20], ["R", 30, 150]]},
+	{"name": "쌍둥이 터널", "cmds": [["S", 40], ["L", 30, 130], ["TUN", 130], ["S", 70], ["TUN", 130], ["R", 30, 130]]},
+	{"name": "굽은 터널 길", "cmds": [["S", 40], ["R", 60, 100], ["S", 20], ["TUN", 160], ["S", 20], ["L", 60, 100]]},
+	{"name": "큰 활 곡선", "cmds": [["S", 40], ["R", 55, 230], ["S", 40], ["L", 55, 230]]},
+	{"name": "거꾸로 큰 활", "cmds": [["S", 40], ["L", 55, 230], ["S", 40], ["R", 55, 230]]},
+	{"name": "긴 갈래길", "cmds": [["S", 40], ["R", 25, 180], ["S", 20], ["SPLIT", 340], ["S", 20], ["L", 25, 180]]},
+]
+
+## 코스 5종류: 문제마다 나오는 볼거리의 순서. 교사 콘솔(web/src/courses.js)도 같은 순서·이름을 쓴다(tests가 비교).
+## 판단 시간(생각시간 × 최고 속도)은 어느 코스에서나 지키므로, 코스 난이도는 운전만 달라지고 문제의 공정함은 같다.
+const COURSES := [
+	{"name": "모둠 코스", "note": "곡선·터널·다리 골고루", "level": "보통", "feats": [0, 1, 2, 3, 4, 5]},
+	{"name": "질주 코스", "note": "크고 완만한 곡선, 갈래길", "level": "쉬움", "feats": [13, 15, 14, 4, 3, 13]},
+	{"name": "구불 코스", "note": "급커브와 지그재그", "level": "어려움", "feats": [6, 8, 7, 0, 5, 8]},
+	{"name": "하늘 코스", "note": "고가도로와 입체 교차", "level": "보통", "feats": [10, 9, 4, 14, 2, 10]},
+	{"name": "터널 코스", "note": "산속 터널이 이어지는 길", "level": "보통", "feats": [1, 11, 6, 12, 13, 11]},
 ]
 
 var pts := PackedVector3Array()      # 가운데 선(y = 높이)
@@ -56,6 +77,7 @@ var tunnels: Array[Vector2] = []     # 산 터널 [시작 s, 끝 s]
 var splits: Array[Vector2] = []
 var bridges: Array[Dictionary] = []  # {"a","b","h","river": bool, "cross_s": 아래 길 s(교차일 때)}
 var features: Array[String] = []     # 문제마다 고른 볼거리 이름
+var course := 0
 var start_s := 50.0
 var finish_s := 0.0
 var length := 0.0
@@ -64,14 +86,16 @@ var _pos := Vector3.ZERO
 var _yaw := 0.0
 
 
-static func build(problems: Array[Dictionary], top_speed: float) -> Track:
+static func build(problems: Array[Dictionary], top_speed: float, course_no: int = 0) -> Track:
 	var t := Track.new()
+	t.course = clampi(course_no, 0, COURSES.size() - 1)
+	var feats: Array = COURSES[t.course]["feats"]
 	t._emit_point()
 	t._straight(START_LEN)
 	for i in problems.size():
 		var sec := {"index": i, "answer": int(problems[i]["answer"])}
 		sec["q_start"] = t.length
-		var feat: Dictionary = FEATURES[i % FEATURES.size()]
+		var feat: Dictionary = FEATURES[int(feats[i % feats.size()])]
 		t.features.append(String(feat["name"]))
 		for c in feat["cmds"]:
 			t._cmd(c)
@@ -127,6 +151,10 @@ func _cmd(c: Array) -> void:
 			var a := length
 			_straight(float(c[1]))
 			bridges.append({"a": a, "b": length, "h": BRIDGE_H, "river": true, "cross_s": -1.0})
+		"HIGH":
+			var a := length
+			_straight(float(c[1]))
+			bridges.append({"a": a, "b": length, "h": BRIDGE_H, "river": false, "cross_s": -1.0})
 
 
 func _emit_point() -> void:

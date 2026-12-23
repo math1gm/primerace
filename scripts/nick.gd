@@ -10,4 +10,4 @@ const ANIMALS: Array[String] = ["수달", "여우", "펭귄", "고래", "판다"
 
 
 static func make(slot: int, seed: int) -> String:
-	return ADJ[(seed + slot * 3) % ADJ.size()] + " " + ANIMALS[(seed + slot) % ANIMALS.size()]
+	return ADJ[(seed % 1000 + slot * 3) % ADJ.size()] + " " + ANIMALS[(seed % 1000 + slot) % ANIMALS.size()]

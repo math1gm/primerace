@@ -41,6 +41,8 @@ static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color)
 			b = c
 			c = t
 		st.set_normal(n)
+	else:
+		col = Land.tint(col)
 	st.set_color(col)
 	st.add_vertex(a)
 	st.set_color(col)

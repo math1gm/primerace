@@ -6,5 +6,5 @@ export const ANIMALS = ["수달", "여우", "펭귄", "고래", "판다", "너�
   "거북이", "문어", "해파리", "앵무새", "참새", "오리", "두더지", "비버", "물개", "알파카"];
 
 export function nickname(slot, seed) {
-  return ADJ[(seed + slot * 3) % ADJ.length] + " " + ANIMALS[(seed + slot) % ANIMALS.length];
+  return ADJ[(seed % 1000 + slot * 3) % ADJ.length] + " " + ANIMALS[(seed % 1000 + slot) % ANIMALS.length];
 }

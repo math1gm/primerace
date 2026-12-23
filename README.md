@@ -82,6 +82,7 @@ godot --headless --path . --export-release "Web" build/web/index.html          #
 | scripts/track_view.gd | 트랙 3D 만들기(100m 조각, 칸막이·정답 터널·커튼·발판, 던전 횃불·갱도 지지대, 출발 격자, 다리·기둥·강, 산 터널, 갈래길 섬, 나무·산) |
 | scripts/dungeon.gd | 오답 코스 던전(Kenney 던전 키트 MultiMesh, 가까운 구간만 그림) |
 | scripts/real.gd, real_tree.gd | 현실적인 디자인 시험판(내보내기 설정 Trial에서만 켜짐, 원래 게임에서는 꺼짐). 빌드는 `tools/build_trial.sh` → docs/trial/, 그림은 `tools/real_art.py`. PC에서 볼 때는 `godot --path . -- --trial` |
+| scripts/land.gd, land_props.gd, select_screen.gd | 테마 4가지(숲·설원·사막·도심)와 길가 물건, 혼자 달릴 때 코스·테마 고르는 화면. 코스 5종류는 track.gd의 `COURSES`. 이름을 바꿀 때는 web/src/courses.js도 함께 |
 | scripts/sun_rays.gd | 빛줄기(해 쪽에서 키 큰 나무 사이로 갈라져 내려옴, 지나는 자리의 색을 팔레트의 밝은 색으로 바꿈). 키 큰 나무 숲은 scenery.gd의 `_groves` |
 | scripts/shadow_kit.gd, car_shadow.gd | 바닥 그림자(해·횃불 반대쪽으로 납작하게 눌러 그림, 바닥색을 팔레트의 어두운 색으로 바꿈. 고정 물체는 100m 칸마다 메시 하나) |
 | scripts/look.gd | 내 차 꾸미기 값(차 종류·색·헬멧), 기기 저장, 색 지도 칸을 꼭짓점 색으로 바꿔 칠하기 |

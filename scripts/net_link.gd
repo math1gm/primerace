@@ -53,6 +53,17 @@ func room_seed() -> int:
 	return int(info.get("seed", 0))
 
 
+## 코스·테마는 방 숫자 seed 안에 함께 담는다: 별명 번호(0~999) + 1000 × 코스 + 10000 × 테마.
+## (서버 규칙에 새 칸을 더하면 교사가 규칙을 다시 게시해야 하고, 게시 전에는 방을 만들 수 없게 되므로.
+## 예전에 만든 방은 1000보다 작아 코스 0·테마 0이 된다.) web/src/courses.js와 같다.
+func course() -> int:
+	return clampi((room_seed() / 1000) % 10, 0, Track.COURSES.size() - 1)
+
+
+func theme() -> int:
+	return clampi((room_seed() / 10000) % 10, 0, Land.THEMES.size() - 1)
+
+
 func nick_of(player_uid: String) -> String:
 	if not players.has(player_uid):
 		return "?"

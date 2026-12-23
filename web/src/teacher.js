@@ -9,6 +9,7 @@ import QRCode from "qrcode";
 import { firebaseConfig, useEmulator, MAX_PLAYERS } from "./config.js";
 import { readProblems, mathHtml, LETTERS } from "./csv.js";
 import { nickname } from "./nicknames.js";
+import { COURSES, THEMES, packSeed, courseOf, themeOf } from "./courses.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -21,7 +22,7 @@ if (useEmulator()) {
 const $ = (id) => document.getElementById(id);
 const T = {
   uid: "", offset: 0, sets: [], set: null, csv: "", code: "",
-  info: null, players: {}, pos: {}, results: {}, unsub: [], track: 0,
+  info: null, players: {}, pos: {}, results: {}, unsub: [], course: 0, theme: 0,
 };
 const now = () => Date.now() + T.offset;
 
@@ -80,6 +81,40 @@ $("csv-file").addEventListener("change", async (ev) => {
   useCsv(await f.text(), f.name.replace(/\.csv$/i, ""));
 });
 
+// ---------- 코스·테마 ----------
+// 문제 고르는 화면과 대기실, 두 곳에 같은 단추를 둔다(대기실에서 바꾸면 다음 출발부터).
+function drawPickers() {
+  const seed = T.info ? T.info.seed : packSeed(0, T.course, T.theme);
+  const now_ = { course: courseOf(seed), theme: themeOf(seed) };
+  for (const box of document.querySelectorAll("[data-pick]")) {
+    const kind = box.dataset.pick;
+    const list = kind === "course" ? COURSES : THEMES;
+    box.innerHTML = "";
+    list.forEach((c, i) => {
+      const b = document.createElement("button");
+      b.className = "set pick";
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(i === now_[kind]));
+      b.innerHTML = `<b>${i === now_[kind] ? "✓ " : ""}${c.name}${c.level ? ` · ${c.level}` : ""}</b><span>${c.note}</span>`;
+      b.onclick = () => pickLand(kind, i);
+      box.appendChild(b);
+    });
+  }
+}
+
+async function pickLand(kind, i) {
+  if (T.info) {
+    if (T.info.state !== "lobby") return;
+    const seed = T.info.seed;
+    const c = kind === "course" ? i : courseOf(seed);
+    const t = kind === "theme" ? i : themeOf(seed);
+    await update(ref(db, `rooms/${T.code}/info`), { seed: packSeed(seed, c, t) });
+    return;
+  }
+  T[kind] = i;
+  drawPickers();
+}
+
 // ---------- 2. 방 만들기 ----------
 async function makeRoom() {
   $("make-room").disabled = true;
@@ -91,7 +126,7 @@ async function makeRoom() {
       await set(ref(db, `rooms/${code}`), {
         info: {
           owner: T.uid, state: "lobby", createdAt: now(), round: 1, review: -1,
-          problems: T.csv, setName: T.set.name.slice(0, 50), seed: Math.floor(Math.random() * 1000),
+          problems: T.csv, setName: T.set.name.slice(0, 50), seed: packSeed(Math.floor(Math.random() * 1000), T.course, T.theme),
         },
       });
       localStorage.setItem("primerace-room", code);
@@ -141,6 +176,9 @@ function closedRoom() {
   T.unsub.forEach((u) => u());
   T.unsub = [];
   T.code = "";
+  T.info = null;
+  drawPickers();
+  $("make-room").disabled = !T.set;
   localStorage.removeItem("primerace-room");
   show("set");
 }
@@ -174,11 +212,11 @@ function render() {
   const st = T.info.state;
   const n = Object.keys(T.players).length;
   $("count").textContent = `${n}명 들어옴 (최대 ${MAX_PLAYERS}명)`;
-  $("set-name").textContent = `${T.info.setName} · ${T.set ? T.set.items.length : "?"}문제 · ${T.info.round}번째 판`;
+  $("set-name").textContent = `${T.info.setName} · ${T.set ? T.set.items.length : "?"}문제 · ${T.info.round}번째 판 · ${COURSES[courseOf(T.info.seed)].name} · ${THEMES[themeOf(T.info.seed)].name}`;
   $("nicks").innerHTML = Object.keys(T.players)
     .sort((a, b) => T.players[a].slot - T.players[b].slot)
     .map((uid) => `<span class="nick">${nickOf(uid)}</span>`).join("");
-  if (st === "lobby") show("lobby");
+  if (st === "lobby") { show("lobby"); drawPickers(); }
   else if (st === "race" || st === "done") show("race");
   else if (st === "review") show("review");
   if (st === "race" || st === "done") renderRace();
@@ -304,6 +342,7 @@ setInterval(() => { if (T.info && T.info.state === "race") renderRace(); }, 500)
 
 window.PrimeTeacher = { state: () => T };  // 자동 시험용
 
+drawPickers();
 show("wait");
 onAuthStateChanged(auth, async (user) => {
   if (!user) return;

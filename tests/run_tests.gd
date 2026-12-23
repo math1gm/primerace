@@ -26,6 +26,9 @@ func _run() -> void:
 	test_problem_set()
 	test_feedback()
 	test_track()
+	test_courses()
+	test_themes()
+	test_course_select()
 	test_kart()
 	test_palette_and_font()
 	test_race_flow()
@@ -155,6 +158,97 @@ func test_track() -> void:
 	for i in t.sections.size():
 		var sec := t.sections[i]
 		print("문제 %d (%s): 문제 뜬 뒤 칸막이까지 %.1f초" % [i + 1, t.features[i], (float(sec["commit"]) - float(sec["q_start"])) / Kart.TOP])
+
+
+## 코스 5종류: 문제 수가 달라도 모양 문제가 없고, 어느 코스든 생각할 시간이 똑같이 보장된다
+func test_courses() -> void:
+	check(Track.COURSES.size() == 5 and Land.THEMES.size() == 4, "코스 5종류·테마 4가지")
+	var js := FileAccess.get_file_as_string("res://web/src/courses.js")
+	for c: Dictionary in Track.COURSES:
+		check(js.contains('{ name: "%s", note: "%s", level: "%s" }' % [c["name"], c["note"], c["level"]]), "교사 콘솔 코스 이름 %s" % c["name"])
+	for h: Dictionary in Land.THEMES:
+		check(js.contains('{ name: "%s", note: "%s" }' % [h["name"], h["note"]]), "교사 콘솔 테마 이름 %s" % h["name"])
+	var shapes := {}
+	for n in [3, 6, 12]:
+		var items: Array[Dictionary] = []
+		for k in n:
+			items.append(problems.items[k % problems.items.size()])
+		for c in Track.COURSES.size():
+			var t := Track.build(items, Kart.TOP, c)
+			var tag := "%s %d문제" % [Track.COURSES[c]["name"], n]
+			check(t.sections.size() == n and t.layout_problems().is_empty(), "%s 모양 %s" % [tag, t.layout_problems()])
+			var fair := true
+			var steep := 0.0
+			for i in n:
+				if float(t.sections[i]["commit"]) - float(t.sections[i]["q_start"]) < float(items[i]["think"]) * Kart.TOP - Track.STEP * 2.0:
+					fair = false
+			for k in range(0, int(t.length), 4):
+				steep = maxf(steep, absf(t.slope(float(k))))
+			check(fair, "%s 생각할 시간" % tag)
+			check(steep < 0.16, "%s 기울기 %.2f" % [tag, steep])
+			if n == 6:
+				shapes[",".join(t.features)] = true
+				check(t.length > 4200.0 and t.length < 5600.0, "%s 길이 %.0fm" % [tag, t.length])
+	check(shapes.size() == 5, "다섯 코스의 볼거리가 모두 다름")
+
+
+## 테마: 팔레트 색만 쓰고, 바꾼 뒤 다시 숲으로 돌아오면 처음과 같다
+func test_themes() -> void:
+	var t := Track.build(problems.items, Kart.TOP)
+	var first := {}
+	for th: int in [0, 1, 2, 3, 0]:
+		Land.use(th)
+		check(Pal.in_palette(Land.sky()), "하늘 색")
+		for k: String in Land.GROUND[th]:
+			check(Pal.PALETTE.has(k) and Pal.PALETTE.has(String(Land.GROUND[th][k])), "땅 색 %s" % k)
+		for k: String in Land.NAMED[th]:
+			check(Pal.PALETTE.has(String(Land.NAMED[th][k])), "물건 색 %s" % k)
+		var sc := Scenery.new()
+		root.add_child(sc)
+		sc.setup(t)
+		check(sc.rays.count > 100, "%s 빛줄기 %d" % [Land.THEMES[th]["name"], sc.rays.count])
+		check((sc.towers > 150) == (th == Land.CITY), "%s 빌딩 %d" % [Land.THEMES[th]["name"], sc.towers])
+		if th == Land.DESERT:
+			check(int(sc.counts.get("code/cactus", 0)) > 50 and int(sc.counts.get("code/palm", 0)) > 100, "사막 선인장·야자수")
+		if first.is_empty():
+			first = sc.counts.duplicate()
+		elif th == 0:
+			check(sc.counts == first, "다시 숲으로")
+		sc.free()
+	for p: String in ["code/cactus", "code/cactus2", "code/barrel_cactus", "code/palm", "code/snowman", "code/tower0", "code/tower1", "code/tower2", "code/tower3", "code/tower4", "code/tower5"]:
+		var cols: PackedColorArray = LandProps.mesh(p).surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var ok := cols.size() > 0
+		for c in cols:
+			ok = ok and Pal.in_palette(c)
+		check(ok, "%s 팔레트 색" % p)
+	check(not Land.raw, "색 바꾸기 다시 켜짐")
+
+
+## 코스·테마 고르기: 혼자 달리기 화면과 방 숫자(seed)
+func test_course_select() -> void:
+	var v := SelectScreen.new()
+	root.add_child(v)
+	v.setup(problems.items, 2, 1)
+	var got := []
+	v.go.connect(func(c: int, t: int) -> void: got.append([c, t]))
+	v.course_buttons[4].pressed.emit()
+	v.theme_buttons[3].pressed.emit()
+	for b in v.get_children():
+		if b is Button:
+			check((b as Button).size.y >= 44.0 and Rect2(0, 0, 640, 360).encloses((b as Button).get_rect()), "단추 크기·자리 %s" % (b as Button).text)
+			if (b as Button).text.contains("출발"):
+				(b as Button).pressed.emit()
+	check(got == [[4, 3]], "고른 코스·테마로 출발 %s" % [got])
+	check(v.map.get_rect().end.y < 290.0, "지도가 단추를 가리지 않음")
+	v.free()
+	var link := FakeLink.new()
+	link.info = {"seed": 123}
+	check(link.course() == 0 and link.theme() == 0, "예전 방은 모둠 코스·숲")
+	link.info = {"seed": 32123}
+	check(link.course() == 2 and link.theme() == 3, "방 숫자에서 코스·테마")
+	link.info = {"seed": 99123}
+	check(link.course() == 4 and link.theme() == 3, "없는 번호는 마지막 것으로")
+	check(Nick.make(5, 32123) == Nick.make(5, 123), "코스를 바꿔도 별명은 그대로")
 
 
 func _sim(k: Kart, sec: float, steer: float = 0.0, drift := false) -> void:

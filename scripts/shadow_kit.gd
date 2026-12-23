@@ -156,7 +156,12 @@ static func _collect(node: Node, xf: Transform3D, st: SurfaceTool) -> void:
 static func model_mesh(path: String) -> ArrayMesh:
 	if _meshes.has(path):
 		return _meshes[path]
-	var m := Kenney.model(path)
+	var m: Node3D
+	if path.begins_with("code/"):
+		m = MeshInstance3D.new()
+		(m as MeshInstance3D).mesh = LandProps.mesh(path)
+	else:
+		m = Kenney.model(path)
 	var out := solid_mesh(m, path)
 	m.free()
 	return out

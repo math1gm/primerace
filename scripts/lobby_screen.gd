@@ -8,6 +8,7 @@ signal home
 var link: NetLink
 var count_label: Label
 var nick_list: Label
+var set_name: Label
 var round_seen := -1
 
 
@@ -31,7 +32,7 @@ func setup(net: NetLink) -> void:
 	me.add_child(me_l)
 	me.position = Vector2(178, 34)
 	add_child(me)
-	var set_name := Ui.label("문제 세트: %s" % String(link.info.get("setName", "")), Pal.TEXT)
+	set_name = Ui.label("", Pal.TEXT)
 	set_name.position = Vector2(0, 70)
 	set_name.size = Vector2(640, 14)
 	set_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -80,6 +81,7 @@ func _refresh() -> void:
 	var uids := link.players.keys()
 	uids.sort_custom(func(a: String, b: String) -> bool:
 		return int((link.players[a] as Dictionary).get("slot", 0)) < int((link.players[b] as Dictionary).get("slot", 0)))
+	set_name.text = "문제 세트: %s · %s · %s" % [String(link.info.get("setName", "")), Track.COURSES[link.course()]["name"], Land.THEMES[link.theme()]["name"]]
 	count_label.text = "들어온 친구 %d명 (최대 30명)" % uids.size()
 	var names := PackedStringArray()
 	for u in uids:

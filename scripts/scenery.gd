@@ -3,16 +3,13 @@ extends Node3D
 ## Kenney 모델로 꾸미기(Nature Kit 나무·바위·풀, Racing Kit 관중석·깃발·조명탑). 오답 던전은 Dungeon.
 ## 같은 모델은 MultiMesh 하나로 그려 학교 기기에서도 가볍다.
 
-const TREES: Array[String] = ["nature/tree_pineTallA.glb", "nature/tree_pineRoundC.glb", "nature/tree_default.glb", "nature/tree_oak.glb", "nature/tree_detailed.glb", "nature/tree_cone.glb", "nature/tree_fat.glb"]
-const SMALL: Array[String] = ["nature/rock_largeA.glb", "nature/rock_largeC.glb", "nature/plant_bushLarge.glb", "nature/flower_redA.glb", "nature/mushroom_redGroup.glb"]
-
-const TALL: Array[String] = ["nature/tree_pineTallA.glb", "nature/tree_pineTallA.glb", "nature/tree_default.glb"]
 const GROVE_EVERY := 170.0   # 키 큰 나무 숲이 나오는 간격
 const GROVE_LEN := 90.0
 const GROVE_GAP := 10.0      # 숲 앞줄 나무 사이(이 틈으로 빛줄기)
 
 var track: Track
 var rays: SunRays
+var towers := 0              # 빌딩 수(도심)
 var tall := 0                # 키 큰 나무 수
 var shadows := ShadowKit.Batch.new()
 var counts := {}  # 모델별 개수(테스트·성능 확인용)
@@ -23,6 +20,9 @@ func setup(t: Track) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
 	var groups := {}
+	var trees: Array = Land.TREES[Land.now]
+	var small: Array = Land.SMALL[Land.now]
+	var city := Land.now == Land.CITY
 	# 나무와 작은 소품: 길에서 떨어진 곳에만
 	var i := 0
 	while i < track.count():
@@ -32,13 +32,13 @@ func setup(t: Track) -> void:
 				var d: float = side * rng.randf_range(track.half_width(s) + 7.0, track.half_width(s) + 36.0)
 				var p := track.world(s, d) + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3))
 				p.y = 0.0
-				if _clear(p, Track.HALF_W + 5.0):
-					_put(groups, TREES[rng.randi() % TREES.size()], p, rng.randf() * TAU, rng.randf_range(5.5, 8.0))
+				if not city and _clear(p, Track.HALF_W + 5.0):
+					_put(groups, trees[rng.randi() % trees.size()], p, rng.randf() * TAU, rng.randf_range(5.5, 8.0))
 				if rng.randf() < 0.35:
 					var q := track.world(s, side * (track.half_width(s) + rng.randf_range(3.5, 6.0)))
 					q.y = 0.0
 					if _clear(q, Track.HALF_W + 2.5):
-						_put(groups, SMALL[rng.randi() % SMALL.size()], q, rng.randf() * TAU, rng.randf_range(4.0, 6.0))
+						_put(groups, small[rng.randi() % small.size()], q, rng.randf() * TAU, rng.randf_range(4.0, 6.0))
 		i += 6
 	# 갈래길 섬 위 나무
 	for sp in track.splits:
@@ -46,11 +46,13 @@ func setup(t: Track) -> void:
 		while s < sp.y - 70.0:
 			var p := track.world(s, rng.randf_range(-3.0, 3.0))
 			p.y = 0.4
-			_put(groups, TREES[rng.randi() % 3], p, rng.randf() * TAU, rng.randf_range(5.0, 6.5))
+			_put(groups, trees[rng.randi() % 3], p, rng.randf() * TAU, rng.randf_range(5.0, 6.5))
 			s += 14.0
 	_groves(groups)
+	if city:
+		_city(groups)
 	for path: String in groups:
-		if Real.on and (path.contains("tree_") or SMALL.has(path)):
+		if Real.on and (path.contains("tree_") or path.begins_with("code/") or small.has(path)):
 			_real_plants(path, groups[path])
 		else:
 			_multimesh(path, groups[path])
@@ -67,7 +69,10 @@ func _groves(groups: Dictionary) -> void:
 	rng.seed = 23
 	rays = SunRays.new()
 	add_child(rays)
-	var from := track.start_s + 60.0
+	# 도심은 빌딩이 주인공이라 공원(나무 숲)을 두 번에 한 번만
+	var city := Land.now == Land.CITY
+	var every := GROVE_EVERY * (2.0 if city else 1.0)
+	var from := track.start_s + 60.0 + (GROVE_EVERY if city else 0.0)
 	while from < track.finish_s - 40.0:
 		for side: float in [-1.0, 1.0]:
 			var gaps := PackedVector3Array()
@@ -93,12 +98,47 @@ func _groves(groups: Dictionary) -> void:
 					_tall_tree(groups, rng, s + GROVE_GAP * 0.5, side * (track.half_width(s) + rng.randf_range(18.0, 26.0)))
 				s += GROVE_GAP
 			rays.add_grove(gaps, along, tops, rng)
-		from += GROVE_EVERY
+		from += every
+
+
+## 도심: 길 양쪽 빌딩(앞줄)과 더 높은 뒷줄, 빌딩 사이 가로수. 키 큰 나무 숲 자리는 공원으로 비워 둔다.
+func _city(groups: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 47
+	var put := PackedVector3Array()
+	for row in 2:
+		var gap := 21.0 if row == 0 else 30.0
+		var s := track.start_s + 60.0
+		while s < track.finish_s - 20.0:
+			var park := fposmod(s - track.start_s - 60.0 - GROVE_EVERY + 12.0, GROVE_EVERY * 2.0) < GROVE_LEN + 14.0
+			if not track.in_tunnel(s) and track.height(s) < 0.3 and not (park and row == 0):
+				for side: float in [-1.0, 1.0]:
+					var k := rng.randi_range(0, 3) if row == 0 else rng.randi_range(2, LandProps.BUILDINGS - 1)
+					var p := track.world(s, side * (track.half_width(s) + (15.0 if row == 0 else 52.0)))
+					p.y = 0.0
+					if not _clear(p, Track.HALF_W + 13.0) or not _apart(put, p, 20.0):
+						continue
+					put.append(p)
+					_put(groups, "code/tower%d" % k, p, track.yaw_at(s) + PI * 0.5, 1.0)
+					var q := track.world(s + gap * 0.5, side * (track.half_width(s) + 4.2))
+					q.y = 0.0
+					if row == 0 and _clear(q, Track.HALF_W + 3.0):
+						_put(groups, "nature/tree_default.glb", q, rng.randf() * TAU, rng.randf_range(2.8, 3.6))
+			s += gap
+	towers = put.size()
+
+
+func _apart(put: PackedVector3Array, p: Vector3, gap: float) -> bool:
+	for q in put:
+		if q.distance_squared_to(p) < gap * gap:
+			return false
+	return true
 
 
 ## 심은 나무 높이(m). 터널·다리·다른 길 근처라 심지 않았으면 0
 func _tall_tree(groups: Dictionary, rng: RandomNumberGenerator, s: float, d: float) -> float:
-	var path := TALL[rng.randi() % TALL.size()]
+	var kinds: Array = Land.TALL[Land.now]
+	var path: String = kinds[rng.randi() % kinds.size()]
 	var want := rng.randf_range(17.0, 23.0)
 	var yaw := rng.randf() * TAU
 	if track.in_tunnel(s) or track.in_fork_tunnel(s) or track.height(s) > 0.3:
@@ -153,14 +193,21 @@ func _real_plants(path: String, xfs: Array) -> void:
 		var xf: Transform3D = xfs[k]
 		if path.contains("tree_"):
 			_real_put(RealTree.mesh(RealTree.kind_for(path, k)), Real.TREE_SEEN, Transform3D(xf.basis * h, xf.origin), 100.0)
+		elif path == "code/palm":
+			_real_put(RealTree.palm(), Real.TREE_SEEN, xf, 100.0)
+		elif path.begins_with("code/"):
+			_real_put(LandProps.mesh(path), Real.TREE_SEEN, xf, 100.0)
 		elif path.contains("rock_"):
-			_real_put(Kenney.merged_mesh(path), Real.TREE_SEEN, Transform3D(xf.basis * 0.6, xf.origin), 100.0)
+			_real_put(Kenney.merged_mesh(path), Real.TREE_SEEN, Transform3D(xf.basis * (0.6 if Land.now != Land.DESERT else 0.9), xf.origin), 100.0)
 		else:
 			_real_put(RealTree.bush(), 200.0, Transform3D(xf.basis * 0.75, xf.origin), 100.0)
 
 
 ## 길가 풀 포기(가까운 곳만 보인다)
 func _real_tufts() -> void:
+	if Land.now == Land.SNOW or Land.now == Land.CITY:
+		return
+	var per_side := 5 if Land.now == Land.FOREST else 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31
 	var i := 0
@@ -168,7 +215,7 @@ func _real_tufts() -> void:
 		var s := i * Track.STEP
 		if not track.in_tunnel(s) and not track.in_fork_tunnel(s) and track.heights[i] < 0.3:
 			for side: float in [-1.0, 1.0]:
-				for k in 5:
+				for k in per_side:
 					var d := track.half_width(s) + 2.2 + 9.0 * pow(rng.randf(), 1.6)
 					var p := track.world(s + rng.randf() * Track.STEP, side * d)
 					p.y = -0.05

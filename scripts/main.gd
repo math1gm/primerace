@@ -16,6 +16,8 @@ var back: SubViewportContainer = null  # 시험판(Real)에서만: 글자 화면
 var screen: Control
 var sfx: Sfx
 var last_bots := 0
+var course := 0               # 혼자 달릴 때 고른 코스·테마(함께 달리기는 방에서 정한 것)
+var theme_no := 0
 var look: Look
 var link: NetLink = null      # 웹 빌드에서만(WebLink). 시험은 FakeLink를 넣는다
 var pending_room := ""
@@ -106,7 +108,7 @@ func _swap(next: Control) -> void:
 func show_title() -> void:
 	var t := TitleScreen.new()
 	t.setup(problems.size(), problems.errors, link != null)
-	t.start.connect(start_race)
+	t.start.connect(show_select)
 	t.garage.connect(show_garage.bind(false))
 	t.online.connect(func() -> void: show_join(""))
 	_swap(t)
@@ -138,11 +140,23 @@ func show_garage(first_time: bool) -> void:
 			show_title())
 
 
+## 혼자 달리기 전에 코스·테마 고르기
+func show_select(bot_count: int) -> void:
+	var v := SelectScreen.new()
+	_swap(v)
+	v.setup(problems.items, course, theme_no)
+	v.back.connect(show_title)
+	v.go.connect(func(c: int, t: int) -> void:
+		course = c
+		theme_no = t
+		start_race(bot_count))
+
+
 func start_race(bot_count: int) -> RaceScreen:
 	last_bots = bot_count
 	var r := RaceScreen.new()
 	_swap(r)
-	r.setup(problems.items, bot_count, sfx, look)
+	r.setup(problems.items, bot_count, sfx, look, course, theme_no)
 	r.finished.connect(show_review)
 	return r
 
