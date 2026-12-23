@@ -73,32 +73,36 @@ static func material(lift: float = 0.0) -> ShaderMaterial:
 	return _mats[lift]
 
 
-## 색 → 그림자 색 표(16×16×16을 256×16 그림으로)
 static func lut() -> ImageTexture:
 	if _lut == null:
-		var pal := PackedVector3Array()
-		var shade: Array[Color] = []
-		for h in Pal.PALETTE:
-			var c := Color("#" + h)
-			pal.append(Vector3(c.r, c.g, c.b))
-			shade.append(Color("#" + String(SHADE[h])))
-		var img := Image.create(LUT_N * LUT_N, LUT_N, false, Image.FORMAT_RGB8)
-		for b in LUT_N:
-			for g in LUT_N:
-				for r in LUT_N:
-					var v := (Vector3(r, g, b) + Vector3.ONE * 0.5) / LUT_N
-					var best := 0
-					var bd := INF
-					for i in pal.size():
-						var d := v.distance_squared_to(pal[i])
-						if d < bd:
-							bd = d
-							best = i
-					img.set_pixel(r + b * LUT_N, g, shade[best])
-		for i in pal.size():
-			img.set_pixelv(lut_cell(Color(pal[i].x, pal[i].y, pal[i].z)), shade[i])
-		_lut = ImageTexture.create_from_image(img)
+		_lut = make_lut(SHADE)
 	return _lut
+
+
+## 색 → 바꿀 색 표(16×16×16을 256×16 그림으로). 팔레트에서 조금 어긋난 색도 가장 가까운 팔레트 색으로 본다.
+static func make_lut(table: Dictionary) -> ImageTexture:
+	var pal := PackedVector3Array()
+	var to: Array[Color] = []
+	for h in Pal.PALETTE:
+		var c := Color("#" + h)
+		pal.append(Vector3(c.r, c.g, c.b))
+		to.append(Color("#" + String(table[h])))
+	var img := Image.create(LUT_N * LUT_N, LUT_N, false, Image.FORMAT_RGB8)
+	for b in LUT_N:
+		for g in LUT_N:
+			for r in LUT_N:
+				var v := (Vector3(r, g, b) + Vector3.ONE * 0.5) / LUT_N
+				var best := 0
+				var bd := INF
+				for i in pal.size():
+					var d := v.distance_squared_to(pal[i])
+					if d < bd:
+						bd = d
+						best = i
+				img.set_pixel(r + b * LUT_N, g, to[best])
+	for i in pal.size():
+		img.set_pixelv(lut_cell(Color(pal[i].x, pal[i].y, pal[i].z)), to[i])
+	return ImageTexture.create_from_image(img)
 
 
 static func lut_cell(c: Color) -> Vector2i:

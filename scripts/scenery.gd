@@ -6,7 +6,14 @@ extends Node3D
 const TREES: Array[String] = ["nature/tree_pineTallA.glb", "nature/tree_pineRoundC.glb", "nature/tree_default.glb", "nature/tree_oak.glb", "nature/tree_detailed.glb", "nature/tree_cone.glb", "nature/tree_fat.glb"]
 const SMALL: Array[String] = ["nature/rock_largeA.glb", "nature/rock_largeC.glb", "nature/plant_bushLarge.glb", "nature/flower_redA.glb", "nature/mushroom_redGroup.glb"]
 
+const TALL: Array[String] = ["nature/tree_pineTallA.glb", "nature/tree_pineTallA.glb", "nature/tree_default.glb"]
+const GROVE_EVERY := 170.0   # 키 큰 나무 숲이 나오는 간격
+const GROVE_LEN := 90.0
+const GROVE_GAP := 10.0      # 숲 앞줄 나무 사이(이 틈으로 빛줄기)
+
 var track: Track
+var rays: SunRays
+var tall := 0                # 키 큰 나무 수
 var shadows := ShadowKit.Batch.new()
 var counts := {}  # 모델별 개수(테스트·성능 확인용)
 
@@ -41,10 +48,62 @@ func setup(t: Track) -> void:
 			p.y = 0.4
 			_put(groups, TREES[rng.randi() % 3], p, rng.randf() * TAU, rng.randf_range(5.0, 6.5))
 			s += 14.0
+	_groves(groups)
 	for path in groups:
 		_multimesh(path, groups[path])
 	_racing_props(rng)
 	shadows.build(self, "Props")
+
+
+## 키 큰 나무 숲(높이 약 17~23m)과 그 사이 빛줄기. 다른 나무 자리가 바뀌지 않게 난수를 따로 쓴다.
+func _groves(groups: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	rays = SunRays.new()
+	add_child(rays)
+	var from := track.start_s + 60.0
+	while from < track.finish_s - 40.0:
+		for side: float in [-1.0, 1.0]:
+			var gaps := PackedVector3Array()
+			var along := PackedVector3Array()
+			var tops := PackedFloat32Array()
+			var last := Vector3.INF
+			var last_h := 0.0
+			var back := false
+			var s := from
+			while s < minf(from + GROVE_LEN, track.finish_s - 40.0):
+				var h := _tall_tree(groups, rng, s, side * (track.half_width(s) + rng.randf_range(8.0, 11.0)))
+				if h > 0.0:
+					var p: Vector3 = track.world(s, side * (track.half_width(s) + 9.5))
+					p.y = 0.0
+					if last != Vector3.INF and last.distance_to(p) < GROVE_GAP * 1.8:
+						gaps.append((last + p) * 0.5)
+						along.append((p - last).normalized())
+						tops.append(minf(h, last_h))
+					last = p
+					last_h = h
+				back = not back  # 뒷줄은 한 칸 걸러 하나(학교 기기에서 가볍게)
+				if back:
+					_tall_tree(groups, rng, s + GROVE_GAP * 0.5, side * (track.half_width(s) + rng.randf_range(18.0, 26.0)))
+				s += GROVE_GAP
+			rays.add_grove(gaps, along, tops, rng)
+		from += GROVE_EVERY
+
+
+## 심은 나무 높이(m). 터널·다리·다른 길 근처라 심지 않았으면 0
+func _tall_tree(groups: Dictionary, rng: RandomNumberGenerator, s: float, d: float) -> float:
+	var path := TALL[rng.randi() % TALL.size()]
+	var want := rng.randf_range(17.0, 23.0)
+	var yaw := rng.randf() * TAU
+	if track.in_tunnel(s) or track.in_fork_tunnel(s) or track.height(s) > 0.3:
+		return 0.0
+	var p := track.world(s, d)
+	p.y = 0.0
+	if not _clear(p, Track.HALF_W + 6.0):
+		return 0.0
+	_put(groups, path, p, yaw, want / ShadowKit.model_mesh(path).get_aabb().size.y)
+	tall += 1
+	return want
 
 
 func _put(groups: Dictionary, path: String, p: Vector3, yaw: float, sc: float) -> void:

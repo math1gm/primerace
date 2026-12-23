@@ -477,7 +477,38 @@ func test_kenney() -> void:
 	dn.queue_free()
 	check(int(sc.counts.get("racing/grandStandCovered.glb", 0)) >= 2, "출발선 관중석")
 	check(Kenney.nearest(Color("#e85553")) == Color("#e83b3b"), "팔레트 가까운 색")
+	_test_sun_rays(t, sc)
 	sc.queue_free()
+
+
+## 빛줄기: 해 쪽에서 내려오고, 팔레트 안의 더 밝은 색만 쓰며, 도로 가운데로 떨어지지 않는다
+func _test_sun_rays(t: Track, sc: Scenery) -> void:
+	print("키 큰 나무 %d그루, 빛줄기 %d개" % [sc.tall, sc.rays.count])
+	check(sc.tall > 200 and sc.rays.count > 400, "키 큰 나무 숲과 빛줄기")
+	for h in Pal.PALETTE:
+		var to := String(SunRays.LIGHT.get(h, ""))
+		check(Pal.PALETTE.has(to) and Color("#" + to).get_luminance() >= Color("#" + h).get_luminance(), "빛 받은 색은 팔레트 안의 더 밝은 색 %s" % h)
+	check(SunRays.material().render_priority > 0, "빛줄기는 그림자 다음에 그림")
+	var sun := Basis.from_euler(ShadowKit.SUN_ROTATION) * Vector3(0, 0, 1)
+	var from_sun := true
+	var off_center := true
+	var no_tunnel := true
+	for g in sc.rays.get_children():
+		var a := (g as MeshInstance3D).mesh.surface_get_arrays(0)
+		var pos: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var nor: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+		for i in range(0, pos.size(), 6):
+			if nor[i].dot(-sun) < 0.95:
+				from_sun = false
+			var end := pos[i + 2]
+			var pr := t.project(end)
+			if absf(float(pr["d"])) < t.half_width(float(pr["s"])) * 0.5:
+				off_center = false
+			if t.in_tunnel(float(pr["s"])):
+				no_tunnel = false
+	check(from_sun, "빛줄기는 해 쪽에서 내려옴")
+	check(off_center, "빛줄기 끝이 도로 가운데를 가리지 않음")
+	check(no_tunnel, "터널 안에는 빛줄기 없음")
 
 
 # ---------- 3단계: 함께 달리기 ----------
