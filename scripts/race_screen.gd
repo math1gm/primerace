@@ -195,7 +195,7 @@ func _make_snow() -> CPUParticles3D:
 	p.lifetime = 4.0
 	p.preprocess = 4.0
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	p.emission_box_extents = Vector3(18.0, 1.0, 22.0)
+	p.emission_box_extents = Vector3(18.0, 1.0, 13.0)
 	p.local_coords = true  # 빨리 달려도 눈이 뒤로 다 흘러가 버리지 않게
 	p.direction = Vector3(0.2, -1, 0.1)
 	p.spread = 12.0
@@ -726,7 +726,7 @@ func _update_camera(dt: float) -> void:
 	cam.position = want + off
 	if snow != null:
 		var at := float(proj["s"])
-		snow.position = cam.position + Vector3(0, 7.0, 0) + Vector3(0, 0, -14).rotated(Vector3.UP, cam_yaw)
+		snow.position = cam.position + Vector3(0, 7.0, 0) + Vector3(0, 0, -20).rotated(Vector3.UP, cam_yaw)
 		snow.rotation.y = cam_yaw
 		snow.visible = not track.in_tunnel(at) and not track.in_fork_tunnel(at)
 	var fwd := Vector3(0, 0, -1).rotated(Vector3.UP, cam_yaw)
