@@ -16,6 +16,7 @@ const BOT_RADIUS := 2.0
 const SOLO_SLOT := 2      # 혼자 달리기: 앞줄 가운데
 const CROWD_SLOT := 14    # 차 30대: 셋째 줄 가운데(앞뒤로 차가 있게)
 const DUNGEON_MARGIN := 1.6  # 던전 안은 벽 옆 소품이 있어 벽에서 조금 더 떨어져 달린다
+const HOP_RATE := 1.3       # 던전 돌길에서 크게 튀는 간격(약 2.4m마다)
 const POS_EVERY := 0.2      # 함께 달리기: 위치 보내는 간격(초당 5번)
 const REMOTE_DELAY := 250.0 # 친구 차는 이만큼(ms) 늦게 그려 받은 위치 사이를 잇는다
 const DNF_TIME := 999.9     # 선생님이 끝냈을 때 결승 못 한 기록
@@ -320,7 +321,7 @@ func _autopilot_input() -> float:
 
 func _process(delta: float) -> void:
 	if paused:
-		sfx.set_engine(0.0, false)
+		sfx.stop_loops()
 		return
 	var dt := minf(delta, 1.0 / 20.0)
 	if state == "race":
@@ -365,10 +366,14 @@ func step(dt: float) -> void:
 	_update_camera(dt)
 	avatar.position = kart.pos
 	avatar.rotation = Vector3(-atan(track.slope(float(proj["s"]))), kart.yaw, 0)
+	var hops := hop_count(odo)
 	odo += kart.speed * dt
+	if kart.in_dungeon and hop_count(odo) != hops:
+		sfx.thud(kart.speed / (Kart.TOP * Kart.DUNGEON_MUL))
 	rough = bumpy(odo, kart.speed) if kart.in_dungeon else rough.lerp(Vector3.ZERO, clampf(dt * 8.0, 0.0, 1.0))
 	avatar.animate(dt, kart.steer, kart.speed, wrapf(kart.move_yaw - kart.yaw, -PI, PI) * 0.6 if kart.drifting else 0.0, rough)
 	sfx.set_engine(kart.speed / Kart.TOP, state != "count" and not kart.in_dungeon)
+	sfx.set_gravel(kart.speed / Kart.TOP, kart.in_dungeon)
 	my_shadow.follow(avatar.body.global_transform, track, float(proj["s"]), float(proj["d"]), dt)
 	_update_hud()
 
@@ -377,11 +382,16 @@ func step(dt: float) -> void:
 		finished.emit(result())
 
 
+## 지금까지 튀었다 내려앉은 횟수(bumpy의 큰 튐이 바닥에 닿는 순간마다 1 늘어난다 → 덜컹 소리 박자)
+static func hop_count(dist: float) -> int:
+	return int(dist * HOP_RATE / PI)
+
+
 ## 비포장(던전 돌길) 덜컹거림: 돌멩이를 밟을 때마다 튀어 오르고 앞뒤·좌우로 흔들린다.
 ## 달린 거리로 박자를 정해 빠를수록 자주 덜컹. 멈춰 있으면 흔들리지 않는다.
 static func bumpy(dist: float, speed: float) -> Vector3:
 	var k := clampf(speed / 8.0, 0.0, 1.0)
-	var hop := absf(sin(dist * 1.3)) * 0.16 + absf(sin(dist * 3.1 + 1.7)) * 0.07
+	var hop := absf(sin(dist * HOP_RATE)) * 0.16 + absf(sin(dist * 3.1 + 1.7)) * 0.07
 	var pitch := sin(dist * 1.3 + 0.8) * 0.05
 	var roll := sin(dist * 2.3) * 0.045 + sin(dist * 5.9) * 0.015
 	return Vector3(hop, pitch, roll) * k

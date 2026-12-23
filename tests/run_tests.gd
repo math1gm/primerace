@@ -38,6 +38,7 @@ func _run() -> void:
 	test_online_main_flow()
 	test_sets_and_minimap()
 	test_shadows()
+	test_gravel_sound()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -831,3 +832,35 @@ func test_shadows() -> void:
 
 func kart_ground(r: RaceScreen) -> float:
 	return r.track.height(float(r.proj["s"]))
+
+
+func test_gravel_sound() -> void:
+	var r := _new_race(0, 0)  # 늘 A 코스(1번 문제 오답)
+	Sfx.muted = false
+	var sfx := r.sfx
+	var f := float(r.track.sections[0]["fork"])
+	while float(r.proj["s"]) < f - 5.0:
+		r.step(1.0 / 60.0)
+	check(not sfx.gravel.playing and sfx._thud_n == 0, "포장도로에서는 비포장 소리 없음")
+	while float(r.proj["s"]) < f + 40.0:
+		r.step(1.0 / 60.0)
+	check(r.kart.in_dungeon and sfx.gravel.playing, "오답 코스에서 자갈 소리")
+	check(not sfx.engine.playing, "던전에서는 엔진 소리 대신")
+	var n0 := sfx._thud_n
+	for i in 120:
+		r.step(1.0 / 60.0)
+	var per_sec := (sfx._thud_n - n0) / 2.0
+	check(per_sec > 2.0 and per_sec < 8.0, "덜컹 소리가 차 튀는 박자로 (초당 %.1f번)" % per_sec)
+	Sfx.muted = true
+	r.step(1.0 / 60.0)
+	check(not sfx.gravel.playing, "소리 끄면 바로 멈춤")
+	Sfx.muted = false
+	r.step(1.0 / 60.0)
+	check(sfx.gravel.playing, "다시 켜면 이어짐")
+	while float(r.proj["s"]) < float(r.track.sections[0]["fork_end"]) + 5.0:
+		r.step(1.0 / 60.0)
+	check(not sfx.gravel.playing and sfx.engine.playing, "던전을 나오면 엔진 소리로")
+	sfx.stop_loops()
+	check(not sfx.engine.playing, "멈춤 때 모두 조용히")
+	Sfx.muted = true
+	r.queue_free()

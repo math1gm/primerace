@@ -125,7 +125,7 @@ func start_race(bot_count: int) -> RaceScreen:
 
 
 func show_review(result: Dictionary) -> void:
-	sfx.set_engine(0.0, false)
+	sfx.stop_loops()
 	var v := ReviewScreen.new()
 	v.setup(problems.items, result)
 	v.again.connect(func() -> void: start_race(last_bots))
@@ -149,7 +149,7 @@ func leave_online() -> void:
 	joining = null
 	if link != null and link.status != "idle":
 		link.leave()
-	sfx.set_engine(0.0, false)
+	sfx.stop_loops()
 	show_title()
 
 
@@ -206,7 +206,7 @@ func start_online_race() -> RaceScreen:
 
 
 func show_online_review(result: Dictionary) -> void:
-	sfx.set_engine(0.0, false)
+	sfx.stop_loops()
 	var v := OnlineReviewScreen.new()
 	_swap(v)
 	v.setup(link, online_set.items, result)
