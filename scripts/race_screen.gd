@@ -51,6 +51,8 @@ var paused := false
 var autopilot := -2      # 테스트용: -2 끔, -1 정답 코스, 0~3 그 코스로 자동 주행
 var bots: Array[Dictionary] = []
 var bot_nodes: Array[Node3D] = []
+var my_shadow: CarShadow
+var bot_shadows: Array[CarShadow] = []
 var frame_times := PackedFloat32Array()
 var shake := 0.0
 var fb_section := -1
@@ -90,7 +92,7 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	add_child(world)
 	var env := WorldEnvironment.new()
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(-35), 0)  # 빛은 왼쪽 위 하나
+	sun.rotation = ShadowKit.SUN_ROTATION  # 빛은 왼쪽 위 하나
 	sun.light_energy = 0.75
 	sun.shadow_enabled = false
 	world.add_child(sun)
@@ -116,6 +118,8 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	avatar = Avatar.new()
 	avatar.look = my_look
 	world.add_child(avatar)
+	my_shadow = CarShadow.make(my_look)
+	world.add_child(my_shadow)
 	dust = _make_dust()
 	cam.add_child(dust)
 
@@ -194,10 +198,13 @@ func _spawn_bots(n: int) -> void:
 		holder.add_child(Avatar.make_kart(i))
 		world.add_child(holder)
 		bot_nodes.append(holder)
+		var sh := CarShadow.make(Look.for_bot(i))
+		world.add_child(sh)
+		bot_shadows.append(sh)
 		_place_bot(i)
 
 
-func _place_bot(i: int) -> void:
+func _place_bot(i: int, dt: float = 0.0) -> void:
 	var b := bots[i]
 	var s: float = b["s"]
 	bot_nodes[i].position = track.world(s, float(b["d"]))
@@ -206,6 +213,7 @@ func _place_bot(i: int) -> void:
 		r = bumpy(s + i * 3.7, float(b.get("speed", 0.0)))
 	bot_nodes[i].position.y += r.x
 	bot_nodes[i].rotation = Vector3(r.y, track.yaw_at(s), r.z)
+	bot_shadows[i].follow(bot_nodes[i].global_transform, track, s, float(b["d"]), dt)
 
 
 # ---------- 입력 ----------
@@ -361,6 +369,7 @@ func step(dt: float) -> void:
 	rough = bumpy(odo, kart.speed) if kart.in_dungeon else rough.lerp(Vector3.ZERO, clampf(dt * 8.0, 0.0, 1.0))
 	avatar.animate(dt, kart.steer, kart.speed, wrapf(kart.move_yaw - kart.yaw, -PI, PI) * 0.6 if kart.drifting else 0.0, rough)
 	sfx.set_engine(kart.speed / Kart.TOP, state != "count" and not kart.in_dungeon)
+	my_shadow.follow(avatar.body.global_transform, track, float(proj["s"]), float(proj["d"]), dt)
 	_update_hud()
 
 	if state == "done" and done_time > 2.2:
@@ -520,7 +529,7 @@ func _bots_step(dt: float, go: bool) -> void:
 		b["d"] = move_toward(float(b["d"]), target_d, 7.0 * dt)
 		var fixed := track.clamp_d(s, float(b["d"]), bl, DUNGEON_MARGIN if z == "dungeon" else 0.9)
 		b["d"] = fixed.x
-		_place_bot(i)
+		_place_bot(i, dt)
 		_bump_from(bot_nodes[i].position)
 
 
@@ -580,12 +589,15 @@ func _update_remotes(dt: float) -> void:
 		var av := Avatar.new()
 		av.look = Look.from_code(String(pl.get("look", "0,0,0")))
 		world.add_child(av)
+		var sh := CarShadow.make(av.look)
+		world.add_child(sh)
 		var slot := clampi(int(pl.get("slot", 0)), 0, 29)
 		var g := Track.grid_slot(slot)
-		remotes[uid] = {"node": av, "slot": slot, "samples": [], "s": g.x, "d": g.y, "v": 0.0, "nick": link.nick_of(uid)}
+		remotes[uid] = {"node": av, "shadow": sh, "slot": slot, "samples": [], "s": g.x, "d": g.y, "v": 0.0, "nick": link.nick_of(uid)}
 	for uid in remotes.keys():
 		if not link.players.has(uid):
 			(remotes[uid]["node"] as Node3D).queue_free()
+			(remotes[uid]["shadow"] as Node3D).queue_free()
 			remotes.erase(uid)
 	for uid in remotes:
 		var r: Dictionary = remotes[uid]
@@ -635,6 +647,7 @@ func _place_remote(r: Dictionary, dt: float) -> void:
 		bump = bumpy(s + int(r["slot"]) * 3.7, float(r["v"]))
 	if av.body != null:
 		av.animate(dt, 0.0, float(r["v"]), 0.0, bump)
+		(r["shadow"] as CarShadow).follow(av.body.global_transform, track, s, d, dt)
 	if state != "count":
 		_bump_from(av.position)
 

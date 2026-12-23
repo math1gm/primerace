@@ -10,6 +10,7 @@ const SWATCH := 34
 var look: Look
 var preview_holder: Node3D
 var car: Node3D
+var car_shadow: CarShadow
 var type_buttons: Array[Button] = []
 var body_buttons: Array[Button] = []
 var helmet_buttons: Array[Button] = []
@@ -87,7 +88,7 @@ func _build_world() -> void:
 	var world := Node3D.new()
 	add_child(world)
 	var sun := DirectionalLight3D.new()
-	sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(-35), 0)  # 빛은 왼쪽 위 하나
+	sun.rotation = ShadowKit.SUN_ROTATION  # 빛은 왼쪽 위 하나
 	sun.light_energy = 0.75
 	world.add_child(sun)
 	var env := WorldEnvironment.new()
@@ -127,6 +128,13 @@ func _process(delta: float) -> void:
 	_spin += delta * 0.6
 	if preview_holder != null:
 		preview_holder.rotation.y = _spin
+		_turn_shadow()
+
+
+## 차가 돌아도 그림자는 늘 빛 반대쪽으로
+func _turn_shadow() -> void:
+	if car_shadow != null:
+		car_shadow.global_transform = ShadowKit.flatten(ShadowKit.sun_lean(), Vector3(0, ShadowKit.PLANE_Y, 0)) * preview_holder.global_transform
 
 
 func _pick_type(i: int) -> void:
@@ -149,6 +157,11 @@ func _refresh() -> void:
 		car.queue_free()
 	car = look.build()
 	preview_holder.add_child(car)
+	if car_shadow != null:
+		car_shadow.queue_free()
+	car_shadow = CarShadow.make(look)
+	preview_holder.add_child(car_shadow)
+	_turn_shadow()
 	for i in type_buttons.size():
 		var on := i == look.kind
 		var fill := Pal.GOLD if on else Pal.PANEL_LIGHT

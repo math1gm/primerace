@@ -37,6 +37,7 @@ func _run() -> void:
 	test_online_screens()
 	test_online_main_flow()
 	test_sets_and_minimap()
+	test_shadows()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -790,3 +791,43 @@ func test_sets_and_minimap() -> void:
 		r.step(1.0 / 60.0)
 	check(mm.me != before, "내 위치 점이 움직임")
 	r.queue_free()
+
+
+func test_shadows() -> void:
+	for h in Pal.PALETTE:
+		check(Pal.PALETTE.has(String(ShadowKit.SHADE.get(h, ""))), "그림자 색이 팔레트 안 %s" % h)
+	# 3D 색 오차(채널당 4)가 있어도 바닥 색은 정해 둔 그림자 색으로
+	var img := ShadowKit.lut().get_image()
+	for c: Color in [Pal.ROAD, Pal.ROAD_DARK, Pal.GRASS_A, Pal.GRASS_B, Pal.DUNGEON_FLOOR, Pal.TORCH_STICK, Pal.LINE_WHITE]:
+		var want := String(ShadowKit.SHADE[c.to_html(false)])
+		for k in 27:
+			var o := Vector3(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1) * 4.0 / 255.0
+			var got := img.get_pixelv(ShadowKit.lut_cell(Color(c.r + o.x, c.g + o.y, c.b + o.z))).to_html(false)
+			check(got == want, "그림자 색 %s → %s (나온 값 %s)" % [c.to_html(false), want, got])
+	# 투영: 바닥 위 점은 그대로, 높은 점은 빛 반대쪽으로 높이만큼
+	var lean := ShadowKit.sun_lean()
+	var f := ShadowKit.flatten(lean, Vector3.ZERO)
+	check((f * Vector3(3, 0, 2)).is_equal_approx(Vector3(3, 0, 2)), "바닥 점은 제자리")
+	check((f * Vector3(0, 2, 0)).distance_to(Vector3(lean.x * 2.0, 0, lean.y * 2.0)) < 0.01, "높은 점은 빛 반대쪽 바닥으로")
+	var sun := Basis.from_euler(ShadowKit.SUN_ROTATION) * Vector3(0, 0, 1)  # 해가 있는 쪽
+	check(Vector2(sun.x, sun.z).dot(lean) < 0.0, "그림자는 해 반대쪽")
+	# 횃불: 옆에 서면 횃불에서 멀어지는 쪽
+	var r := _new_race(3, 0)
+	var t := r.track
+	var ts := ShadowKit.torches(t, 0, 0)
+	check(ts.size() > 5, "던전 횃불 자리 %d" % ts.size())
+	var spot := ts[2]
+	var mid := Track.lane_center(0)
+	var tl := ShadowKit.torch_lean(t, 0, 0, spot.x, mid, CarShadow.CAR_H)
+	var right := Track.right_of(t.dir_at(spot.x))
+	check((tl.x * right.x + tl.y * right.z) * (mid - spot.y) > 0.0, "횃불 반대쪽으로 그림자")
+	r.step(1.0 / 60.0)
+	check(r.bot_shadows.size() == 3, "차마다 그림자")
+	var a := r.my_shadow.global_transform * r.my_shadow.mesh.get_aabb()
+	check(absf(r.my_shadow.global_transform.basis.determinant()) > 0.0001, "부피 0이면 엔진이 안 그림")
+	check(a.size.y < 0.01 and absf(a.position.y - kart_ground(r) - ShadowKit.PLANE_Y) < 0.02, "차 그림자는 바닥에 납작하게 %s" % a)
+	r.queue_free()
+
+
+func kart_ground(r: RaceScreen) -> float:
+	return r.track.height(float(r.proj["s"]))

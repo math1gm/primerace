@@ -22,6 +22,7 @@ var track: Track
 var scenery: Scenery
 var dungeon: Dungeon
 var problems: Array[Dictionary]
+var shadows := ShadowKit.Batch.new()
 
 
 func setup(t: Track, probs: Array[Dictionary]) -> void:
@@ -34,6 +35,8 @@ func setup(t: Track, probs: Array[Dictionary]) -> void:
 	_build_tunnel_portals()
 	_build_scenery()
 	_build_start_finish()
+	_build_wall_shadows()
+	shadows.build(self, "Track")
 	scenery = Scenery.new()
 	add_child(scenery)
 	scenery.setup(t)
@@ -214,16 +217,10 @@ func _build_lanes() -> void:
 			if lane == ans:
 				continue
 			var b := Track.bounds(lane)
-			var s := fork + Track.DUNGEON_IN + 8.0
-			var k := 0
-			while s < fork_end - Track.DUNGEON_OUT - 2.0:
-				var side := -1.0 if k % 2 == 0 else 1.0
-				var edge: float = (b.x + 0.45) if side < 0.0 else (b.y - 0.45)  # 돌벽 앞면(0.42m)보다 앞
-				_torch(st, s, edge, side)
-				s += TORCH_GAP
-				k += 1
+			for t in ShadowKit.torches(track, si, lane):  # 돌벽 앞면(0.42m)보다 앞
+				_torch(st, t.x, t.y, t.z)
 			# 갱도 나무 지지대(기둥 둘 + 들보 + 버팀목): 코스를 가로지르는 문틀
-			s = fork + Track.DUNGEON_IN + 2.0
+			var s := fork + Track.DUNGEON_IN + 2.0
 			while s < fork_end - Track.DUNGEON_OUT - 2.0:
 				_mine_frame(st, s, b)
 				s += MINE_GAP
@@ -273,7 +270,9 @@ func _build_bridges() -> void:
 					var p := _ws(s, d)
 					if _clear_of_other_road(p, s, Track.HALF_W + 4.0):
 						var top := h - DECK_T
-						MeshKit.box(st, Transform3D(Basis(Vector3.UP, track.yaw_at(s)), Vector3(p.x, top * 0.5, p.z)), Vector3(2.0, top, 2.0), Pal.WALL_TOP, Pal.WALL_SIDE, Pal.LINE)
+						var pillar := Transform3D(Basis(Vector3.UP, track.yaw_at(s)), Vector3(p.x, top * 0.5, p.z))
+						MeshKit.box(st, pillar, Vector3(2.0, top, 2.0), Pal.WALL_TOP, Pal.WALL_SIDE, Pal.LINE)
+						shadows.box(pillar, Vector3(2.0, top, 2.0), ShadowKit.sun_lean())
 			s += 24.0
 		if bool(b["river"]):
 			var mid := (a + e) * 0.5
@@ -359,8 +358,13 @@ func _build_start_finish() -> void:
 				MeshKit.quad(st, _ws(s + r, d0, 0.02), _ws(s + r, d1, 0.02), _ws(s + r + 1, d1, 0.02), _ws(s + r + 1, d0, 0.02), col)
 		for side in [-1.0, 1.0]:
 			var d: float = side * (Track.HALF_W + 1.0)
-			MeshKit.box(st, Transform3D(Basis(Vector3.UP, track.yaw_at(s)), _ws(s, d, 3.5)), Vector3(0.8, 7.0, 0.8), Pal.WALL_TOP, Pal.WALL_SIDE, Pal.LINE)
-		MeshKit.box(st, Transform3D(Basis(Vector3.UP, track.yaw_at(s)), _ws(s, 0.0, 7.4)), Vector3(2.0 * Track.HALF_W + 2.8, 1.6, 0.6), Pal.GOLD, Pal.GOLD, Pal.CURB_RED)
+			var post := Transform3D(Basis(Vector3.UP, track.yaw_at(s)), _ws(s, d, 3.5))
+			MeshKit.box(st, post, Vector3(0.8, 7.0, 0.8), Pal.WALL_TOP, Pal.WALL_SIDE, Pal.LINE)
+			shadows.box(post, Vector3(0.8, 7.0, 0.8), ShadowKit.sun_lean())
+		var gate := Transform3D(Basis(Vector3.UP, track.yaw_at(s)), _ws(s, 0.0, 7.4))
+		var gate_size := Vector3(2.0 * Track.HALF_W + 2.8, 1.6, 0.6)
+		MeshKit.box(st, gate, gate_size, Pal.GOLD, Pal.GOLD, Pal.CURB_RED)
+		shadows.box(gate, gate_size, ShadowKit.sun_lean())
 		var l := _label("출발" if k == 0 else "결승", 24, Pal.BG)
 		l.outline_size = 0
 		l.position = _ws(s - 0.4, 0.0, 7.4)
@@ -374,6 +378,40 @@ func _build_start_finish() -> void:
 		for e in [-1.6, 1.2]:
 			MeshKit.quad(st, _ws(gs - 0.6, g.y + e, 0.02), _ws(gs - 0.6, g.y + e + 0.4, 0.02), _ws(gs + 2.2, g.y + e + 0.4, 0.02), _ws(gs + 2.2, g.y + e, 0.02), Pal.LINE_WHITE)
 	_add(MeshKit.finish(st), "StartFinish")
+
+
+## 길가 벽·코스 칸막이·다리 바닥의 해 그림자(터널 안쪽은 해가 들지 않아 뺀다)
+func _build_wall_shadows() -> void:
+	var lean := ShadowKit.sun_lean()
+	for i in track.count() - 1:
+		var j := i + 1
+		var s := i * Track.STEP
+		var hi := track.half_width(s) + CURB_W
+		var hj := track.half_width(j * Track.STEP) + CURB_W
+		if minf(track.heights[i], track.heights[j]) > 0.3:
+			var a := hi + WALL_T
+			var b := hj + WALL_T
+			shadows.quad(_w(i, -a), _w(i, a), _w(j, b), _w(j, -b), lean)
+			continue
+		if track.in_tunnel(s) or track.heights[i] > 0.05 or track.heights[j] > 0.05:
+			continue
+		var tun := track.in_fork_tunnel(s)
+		for side: float in [-1.0, 1.0]:
+			var out := Track.right_of(track.dirs[i]) * side
+			if tun and out.x * lean.x + out.z * lean.y < 0.0:
+				continue  # 터널 벽은 바깥으로 지는 쪽만
+			var h := FORK_H if tun else WALL_H
+			shadows.quad(_w(i, side * hi), _w(j, side * hj), _w(j, side * hj, h), _w(i, side * hi, h), lean)
+			shadows.quad(_w(i, side * hi, h), _w(j, side * hj, h), _w(j, side * (hj + WALL_T), h), _w(i, side * (hi + WALL_T), h), lean)
+	for sec in track.sections:
+		for k in range(1, Track.LANES):
+			var d := -Track.HALF_W + Track.LANE_W * k
+			var s: float = sec["commit"]
+			var fork: float = sec["fork"]
+			while s < fork - 0.01:
+				var e := minf(s + Track.STEP, fork)
+				shadows.quad(_ws(s, d), _ws(e, d), _ws(e, d, WALL_H), _ws(s, d, WALL_H), lean)
+				s = e
 
 
 ## 먼 산(코드). 나무·소품은 Scenery(Kenney 모델)가 놓는다.

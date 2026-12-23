@@ -7,6 +7,7 @@ const TREES: Array[String] = ["nature/tree_pineTallA.glb", "nature/tree_pineRoun
 const SMALL: Array[String] = ["nature/rock_largeA.glb", "nature/rock_largeC.glb", "nature/plant_bushLarge.glb", "nature/flower_redA.glb", "nature/mushroom_redGroup.glb"]
 
 var track: Track
+var shadows := ShadowKit.Batch.new()
 var counts := {}  # 모델별 개수(테스트·성능 확인용)
 
 
@@ -43,6 +44,7 @@ func setup(t: Track) -> void:
 	for path in groups:
 		_multimesh(path, groups[path])
 	_racing_props(rng)
+	shadows.build(self, "Props")
 
 
 func _put(groups: Dictionary, path: String, p: Vector3, yaw: float, sc: float) -> void:
@@ -58,6 +60,8 @@ func _multimesh(path: String, xfs: Array) -> void:
 	mm.instance_count = xfs.size()
 	for k in xfs.size():
 		mm.set_instance_transform(k, xfs[k])
+		var xf: Transform3D = xfs[k]
+		shadows.put(ShadowKit.model_mesh(path), xf, ShadowKit.sun_lean(), xf.origin.y)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -78,6 +82,7 @@ func place(path: String, pos: Vector3, yaw: float, sc: float) -> Node3D:
 	holder.rotation.y = yaw
 	holder.scale = Vector3(sc, sc, sc)
 	add_child(holder)
+	shadows.put(ShadowKit.model_mesh(path), holder.transform * m.transform, ShadowKit.sun_lean(), pos.y)
 	counts[path] = int(counts.get(path, 0)) + 1
 	return holder
 

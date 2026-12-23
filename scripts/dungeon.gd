@@ -21,11 +21,13 @@ const SUPPORT_GAP := 16.0
 const PROP_GAP := 9.0
 const BANNER_SCALE := 3.2
 const STONE_GAP := 2.6       # 길 위 돌멩이 간격(비포장 느낌)
+const SHADOWED: Array[String] = [COLUMN]  # 그림자를 지는 모델(소품·돌멩이도. 벽·바닥·깃발은 뺀다)
 const SEEN := 260.0          # 이 거리 안의 던전만 그린다
 
 var track: Track
 var counts := {}             # 모델별 개수(테스트용)
 var _mats := {}
+var shadows := ShadowKit.Batch.new()
 
 
 func setup(t: Track) -> void:
@@ -37,6 +39,8 @@ func setup(t: Track) -> void:
 		_section(si, rng, groups)
 		for path in groups:
 			_multimesh(path, groups[path], si)
+	_frame_shadows()
+	shadows.build(self, "Dungeon", ShadowKit.DUNGEON_LIFT)
 
 
 ## 오답 코스 하나의 던전 구간 [시작 s, 끝 s]
@@ -117,6 +121,8 @@ func _multimesh(path: String, xforms: Array, si: int) -> void:
 	mm.instance_count = xforms.size()
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
+		if path in SHADOWED or path in PROPS:
+			_shadow(path, xforms[i], si)
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.name = "Dungeon%d_%s" % [si, path.get_file().get_basename()]
@@ -124,6 +130,32 @@ func _multimesh(path: String, xforms: Array, si: int) -> void:
 	mmi.visibility_range_end = SEEN
 	mmi.material_override = _dark_material(path)
 	add_child(mmi)
+
+
+## 갱도 나무 지지대 기둥 그림자(기둥은 TrackView._mine_frame이 세운다)
+func _frame_shadows() -> void:
+	var top := TrackView.FORK_H - 0.35
+	for si in track.sections.size():
+		var sp := span(si)
+		for lane in Track.LANES:
+			if lane == int(track.sections[si]["answer"]):
+				continue
+			var b := Track.bounds(lane)
+			var s := sp.x + 2.0
+			while s < sp.y - 2.0:
+				for d: float in [b.x + 0.8, b.y - 0.8]:
+					var post := Transform3D(Basis(Vector3.UP, track.yaw_at(s)), track.world(s, d) + Vector3(0, top * 0.5, 0))
+					shadows.box(post, Vector3(0.5, top, 0.5), ShadowKit.torch_lean(track, si, lane, s, d, top))
+				s += TrackView.MINE_GAP
+
+
+## 가까운 횃불 반대쪽 바닥 그림자
+func _shadow(path: String, xf: Transform3D, si: int) -> void:
+	var at := track.project(xf.origin, track.idx_at(float(track.sections[si]["fork"]) + Track.FORK_LEN * 0.5))
+	var mesh := ShadowKit.model_mesh(path)
+	var height := maxf(mesh.get_aabb().end.y * xf.basis.y.length(), 0.1)
+	var d := float(at["d"])
+	shadows.put(mesh, xf, ShadowKit.torch_lean(track, si, Track.lane_of(d), float(at["s"]), d, height), 0.0)
 
 
 ## 던전 안은 햇빛이 들지 않으므로 빛 계산 없이(unshaded), 색 지도를 한 단계 어두운 팔레트 색으로 바꾼

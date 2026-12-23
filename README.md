@@ -81,6 +81,7 @@ godot --headless --path . --export-release "Web" build/web/index.html          #
 | scripts/track.gd | 트랙 모양(가운데 선·높이, 문제 구간, 볼거리 구간 6가지, 입체 교차 자동 다리, 갈래길 섬, 코스 범위), 좌표 변환 |
 | scripts/track_view.gd | 트랙 3D 만들기(100m 조각, 칸막이·정답 터널·커튼·발판, 던전 횃불·갱도 지지대, 출발 격자, 다리·기둥·강, 산 터널, 갈래길 섬, 나무·산) |
 | scripts/dungeon.gd | 오답 코스 던전(Kenney 던전 키트 MultiMesh, 가까운 구간만 그림) |
+| scripts/shadow_kit.gd, car_shadow.gd | 바닥 그림자(해·횃불 반대쪽으로 납작하게 눌러 그림, 바닥색을 팔레트의 어두운 색으로 바꿈. 고정 물체는 100m 칸마다 메시 하나) |
 | scripts/look.gd | 내 차 꾸미기 값(차 종류·색·헬멧), 기기 저장, 색 지도 칸을 꼭짓점 색으로 바꿔 칠하기 |
 | scripts/garage_screen.gd | 내 차 꾸미기 화면(돌아가는 미리보기) |
 | scripts/kart.gd | 직접 만든 아케이드 주행(자동 가속, 드리프트, 부스트 게이지, 가속 발판, 던전 감속, 부딪힘) |
