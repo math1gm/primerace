@@ -79,7 +79,7 @@ static func aabb(node: Node, xf: Transform3D = Transform3D.IDENTITY) -> AABB:
 static func _fix(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Real.on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for i in mi.mesh.get_surface_count():
 			var m := mi.get_active_material(i)
 			if m is StandardMaterial3D:
@@ -99,6 +99,9 @@ const NAMED := {
 
 static func _fixed(m: StandardMaterial3D) -> StandardMaterial3D:
 	if _mats.has(m):
+		return _mats[m]
+	if Real.on:
+		_mats[m] = Real.prop(m)
 		return _mats[m]
 	var f := m.duplicate() as StandardMaterial3D
 	if f.albedo_texture == null:

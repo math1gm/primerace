@@ -478,6 +478,14 @@ func test_kenney() -> void:
 	check(int(sc.counts.get("racing/grandStandCovered.glb", 0)) >= 2, "출발선 관중석")
 	check(Kenney.nearest(Color("#e85553")) == Color("#e83b3b"), "팔레트 가까운 색")
 	_test_sun_rays(t, sc)
+	check(not Real.on and Real.stage3d == null and MeshKit.material() is StandardMaterial3D, "원래 게임에서는 디자인 시험판이 꺼져 있음")
+	for h: String in Real.LOOKS:
+		check(Pal.PALETTE.has(h), "시험판 재질 표의 색이 팔레트에 있음 %s" % h)
+	for k in RealTree.KINDS:
+		var tris := 0
+		for su in 2:
+			tris += RealTree.mesh(k).surface_get_array_len(su) / 3
+		check(tris > 80 and tris < 400, "시험판 나무 %d는 가벼움(%d)" % [k, tris])
 	sc.queue_free()
 
 

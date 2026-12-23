@@ -10,6 +10,7 @@
 | assets/kenney/racing/*.glb (관중석, 깃발, 배너 탑, 조명탑, 텐트) | https://kenney.nl/assets/racing-kit | Kenney | CC0 (assets/kenney/racing/License.txt) |
 | assets/kenney/nature/*.glb (나무 7종, 바위, 풀, 꽃, 버섯) | https://kenney.nl/assets/nature-kit | Kenney | CC0 (assets/kenney/nature/License.txt) |
 | 트랙·터널·다리·강·먼 산·던전 횃불·갱도 지지대 3D | scripts/track_view.gd, mesh_kit.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
+| assets/real/* (디자인 시험판의 아스팔트·잔디·콘크리트·껍질 질감, 잎·풀, 하늘) | tools/real_art.py 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 소리 | scripts/sfx.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | primerace-net.js·teacher.js에 묶인 Firebase JS SDK 13.5.1 | https://github.com/firebase/firebase-js-sdk (npm firebase) | Google | Apache-2.0 |
 | teacher.js에 묶인 QR 코드 그리기 | https://github.com/soldair/node-qrcode (npm qrcode 1.5.4) | Ryan Day | MIT |

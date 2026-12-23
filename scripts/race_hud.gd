@@ -53,7 +53,8 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 	dungeon_overlay = TextureRect.new()
 	var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	img.set_pixel(0, 0, Pal.DUNGEON_DOT)
+	if not Real.on:
+		img.set_pixel(0, 0, Pal.DUNGEON_DOT)  # 시험판은 던전을 조명으로 어둡게 한다
 	dungeon_overlay.texture = ImageTexture.create_from_image(img)
 	dungeon_overlay.stretch_mode = TextureRect.STRETCH_TILE
 	dungeon_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

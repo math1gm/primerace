@@ -160,8 +160,10 @@ func _shadow(path: String, xf: Transform3D, si: int) -> void:
 
 ## 던전 안은 햇빛이 들지 않으므로 빛 계산 없이(unshaded), 색 지도를 한 단계 어두운 팔레트 색으로 바꾼
 ## colormap_dark.png(미리 만든 파일)를 쓴다. 화면 색이 팔레트 그대로 나오고, 횃불·나무 지지대가 더 또렷하다.
-func _dark_material(path: String) -> StandardMaterial3D:
+func _dark_material(path: String) -> Material:
 	var kit := path.get_slice("/", 0)
+	if Real.on:
+		return Real.dungeon(load("res://assets/kenney/%s/Textures/colormap.png" % kit), kit)
 	if not _mats.has(kit):
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

@@ -12,6 +12,7 @@ const GAME_SIZE := Vector2i(640, 360)
 var problems: ProblemSet
 var frame: SubViewportContainer
 var stage: SubViewport
+var back: SubViewportContainer = null  # 시험판(Real)에서만: 글자 화면 뒤의 높은 해상도 3D
 var screen: Control
 var sfx: Sfx
 var last_bots := 0
@@ -31,11 +32,15 @@ func _ready() -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	if Real.on:
+		back = Real.make_stage()
+		add_child(back)
 	frame = SubViewportContainer.new()
 	frame.stretch = true
 	frame.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(frame)
 	stage = SubViewport.new()
+	stage.transparent_bg = Real.on
 	stage.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	stage.snap_2d_transforms_to_pixel = true
 	stage.snap_2d_vertices_to_pixel = true
@@ -84,6 +89,10 @@ func _center() -> void:
 	frame.size = Vector2(GAME_SIZE * k)
 	var free_space := (Vector2i(size) - GAME_SIZE * k) / 2
 	frame.position = Vector2(maxi(free_space.x, 0), maxi(free_space.y, 0))
+	if back != null:
+		back.size = frame.size
+		back.position = frame.position
+		Real.fit(frame.size.y)
 
 
 func _swap(next: Control) -> void:
@@ -101,6 +110,20 @@ func show_title() -> void:
 	t.garage.connect(show_garage.bind(false))
 	t.online.connect(func() -> void: show_join(""))
 	_swap(t)
+	if Real.on:
+		var tag := Ui.label("디자인 시험판")
+		tag.position = Vector2(8, 6)
+		t.add_child(tag)
+		var q := Ui.button("", Pal.PANEL_LIGHT, Pal.TEXT)
+		var show := func() -> void: q.text = "화질: 낮음" if Real.low else "화질: 높음"
+		show.call()
+		q.position = Vector2(8, 28)
+		q.size = Vector2(104, 44)
+		q.pressed.connect(func() -> void:
+			Real.low = not Real.low
+			show.call()
+			_center())
+		t.add_child(q)
 
 
 func show_garage(first_time: bool) -> void:

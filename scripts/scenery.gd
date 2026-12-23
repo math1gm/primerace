@@ -49,8 +49,14 @@ func setup(t: Track) -> void:
 			_put(groups, TREES[rng.randi() % 3], p, rng.randf() * TAU, rng.randf_range(5.0, 6.5))
 			s += 14.0
 	_groves(groups)
-	for path in groups:
-		_multimesh(path, groups[path])
+	for path: String in groups:
+		if Real.on and (path.contains("tree_") or SMALL.has(path)):
+			_real_plants(path, groups[path])
+		else:
+			_multimesh(path, groups[path])
+	if Real.on:
+		_real_tufts()
+		_plant_real()
 	_racing_props(rng)
 	shadows.build(self, "Props")
 
@@ -129,6 +135,71 @@ func _multimesh(path: String, xfs: Array) -> void:
 	counts[path] = xfs.size()
 
 
+## 시험판: 나무·풀을 [메시, 100m 칸]별로 모아 두었다가 칸마다 MultiMesh 하나로 그린다(먼 칸은 그리지 않음)
+var _real := {}
+
+
+func _real_put(mesh: Mesh, seen: float, xf: Transform3D, size: float) -> void:
+	var key := [mesh, floori(xf.origin.x / size), floori(xf.origin.z / size)]
+	if not _real.has(key):
+		_real[key] = {"seen": seen, "xfs": []}
+	(_real[key]["xfs"] as Array).append(xf)
+
+
+func _real_plants(path: String, xfs: Array) -> void:
+	counts[path] = xfs.size()
+	var h := ShadowKit.model_mesh(path).get_aabb().size.y
+	for k in xfs.size():
+		var xf: Transform3D = xfs[k]
+		if path.contains("tree_"):
+			_real_put(RealTree.mesh(RealTree.kind_for(path, k)), Real.TREE_SEEN, Transform3D(xf.basis * h, xf.origin), 100.0)
+		elif path.contains("rock_"):
+			_real_put(Kenney.merged_mesh(path), Real.TREE_SEEN, Transform3D(xf.basis * 0.6, xf.origin), 100.0)
+		else:
+			_real_put(RealTree.bush(), 200.0, Transform3D(xf.basis * 0.75, xf.origin), 100.0)
+
+
+## 길가 풀 포기(가까운 곳만 보인다)
+func _real_tufts() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var i := 0
+	while i < track.count():
+		var s := i * Track.STEP
+		if not track.in_tunnel(s) and not track.in_fork_tunnel(s) and track.heights[i] < 0.3:
+			for side: float in [-1.0, 1.0]:
+				for k in 5:
+					var d := track.half_width(s) + 2.2 + 9.0 * pow(rng.randf(), 1.6)
+					var p := track.world(s + rng.randf() * Track.STEP, side * d)
+					p.y = -0.05
+					var sc := rng.randf_range(0.45, 1.0)
+					_real_put(RealTree.tuft(), Real.TUFT_SEEN, Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(sc * 1.3, sc, sc * 1.3)), p), 40.0)
+		i += 1
+
+
+func _plant_real() -> void:
+	for key: Array in _real:
+		var xfs: Array = _real[key]["xfs"]
+		var small: bool = float(_real[key]["seen"]) < 100.0
+		var mid := Vector3.ZERO
+		for xf: Transform3D in xfs:
+			mid += xf.origin / xfs.size()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = key[0]
+		mm.instance_count = xfs.size()
+		for k in xfs.size():
+			var xf: Transform3D = xfs[k]
+			mm.set_instance_transform(k, Transform3D(xf.basis, xf.origin - mid))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.position = mid
+		mmi.visibility_range_end = float(_real[key]["seen"])
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mmi)
+	_real.clear()
+
+
 ## Racing Kit 모델은 원점이 칸 모서리라 가운데로 옮겨 놓는다
 func place(path: String, pos: Vector3, yaw: float, sc: float) -> Node3D:
 	var holder := Node3D.new()
@@ -152,7 +223,7 @@ func _racing_props(rng: RandomNumberGenerator) -> void:
 	var s := 16.0
 	while s < track.start_s + 50.0:
 		for side in [-1.0, 1.0]:
-			var p := track.world(s, side * (edge + 7.0))
+			var p := track.world(s, side * (edge + (8.2 if Real.on else 7.0)))  # 시험판은 관중석 앞면과 벽이 겹쳐 깜빡이지 않게
 			p.y = 0.0
 			var yaw := track.yaw_at(s) + (PI * 0.5 if side < 0 else -PI * 0.5)
 			place("racing/grandStandCovered.glb" if int(s) % 2 == 0 else "racing/grandStandAwning.glb", p, yaw, 9.0)

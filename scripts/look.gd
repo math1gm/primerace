@@ -170,7 +170,9 @@ func _recolor(src: Mesh, body_cell: Vector2i, accent_cell: Vector2i, is_driver: 
 	return out
 
 
-static func _material() -> StandardMaterial3D:
+static func _material() -> Material:
+	if Real.on:
+		return Real.car()
 	if _mat == null:
 		_mat = StandardMaterial3D.new()
 		_mat.vertex_color_use_as_albedo = true

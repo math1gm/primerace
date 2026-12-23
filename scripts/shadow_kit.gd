@@ -61,6 +61,11 @@ static func sun_lean() -> Vector2:
 	return Vector2(dir.x, dir.z) / -dir.y
 
 
+## 해가 있는 쪽
+static func sun_side() -> Vector3:
+	return Basis.from_euler(SUN_ROTATION) * Vector3(0, 0, 1)
+
+
 static func material(lift: float = 0.0) -> ShaderMaterial:
 	if not _mats.has(lift):
 		var sh := Shader.new()
@@ -191,6 +196,8 @@ class Batch:
 			quad(c[f[0]], c[f[1]], c[f[2]], c[f[3]], lean, ground_y)
 
 	func build(parent: Node3D, name_: String, lift: float = 0.0) -> void:
+		if Real.on:
+			return  # 시험판은 진짜 그림자를 쓴다
 		for key: Vector2i in cells:
 			var mi := MeshInstance3D.new()
 			mi.mesh = (cells[key] as SurfaceTool).commit()

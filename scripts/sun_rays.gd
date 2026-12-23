@@ -61,6 +61,8 @@ var count := 0
 
 
 static func material() -> ShaderMaterial:
+	if Real.on:
+		return Real.ray()
 	if _mat == null:
 		var sh := Shader.new()
 		sh.code = CODE

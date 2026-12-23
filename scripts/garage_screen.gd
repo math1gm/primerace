@@ -86,7 +86,7 @@ func _swatch(c: Color, pos: Vector2) -> Button:
 func _build_world() -> void:
 	# 배경은 3D 환경 색(Pal.BG). 2D 배경을 깔면 3D 차를 덮어 버린다.
 	var world := Node3D.new()
-	add_child(world)
+	Real.host(self, world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = ShadowKit.SUN_ROTATION  # 빛은 왼쪽 위 하나
 	sun.light_energy = 0.75
@@ -99,6 +99,8 @@ func _build_world() -> void:
 	e.ambient_light_color = Color("#c7dcd0")
 	e.ambient_light_energy = 0.4
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	if Real.on:
+		Real.light(sun, e)
 	env.environment = e
 	world.add_child(env)
 	# 바닥 원판(팔레트 색 두 겹)

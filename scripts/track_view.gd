@@ -58,7 +58,7 @@ func _add(mesh: ArrayMesh, name_: String) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.name = name_
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Real.on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
 
@@ -365,7 +365,7 @@ func _build_start_finish() -> void:
 		var gate_size := Vector3(2.0 * Track.HALF_W + 2.8, 1.6, 0.6)
 		MeshKit.box(st, gate, gate_size, Pal.GOLD, Pal.GOLD, Pal.CURB_RED)
 		shadows.box(gate, gate_size, ShadowKit.sun_lean())
-		var l := _label("출발" if k == 0 else "결승", 24, Pal.BG)
+		var l := _label("출발" if k == 0 else "결승", 24, Pal.TEXT if Real.on else Pal.BG)
 		l.outline_size = 0
 		l.position = _ws(s - 0.4, 0.0, 7.4)
 		l.rotation = Vector3(0, track.yaw_at(s), 0)
@@ -416,6 +416,8 @@ func _build_wall_shadows() -> void:
 
 ## 먼 산(코드). 나무·소품은 Scenery(Kenney 모델)가 놓는다.
 func _build_scenery() -> void:
+	if Real.on:
+		return  # 먼 산은 하늘 그림에 있다
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var ms := MeshKit.begin()

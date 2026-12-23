@@ -12,6 +12,7 @@ var _lit := false
 static func make(look: Look) -> CarShadow:
 	var key := "car%d" % look.kind
 	var sh := CarShadow.new()
+	sh.visible = not Real.on
 	var car := look.build()
 	sh.mesh = ShadowKit.solid_mesh(car, key)
 	car.free()

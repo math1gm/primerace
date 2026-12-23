@@ -90,7 +90,7 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 		judged.append(false)
 
 	world = Node3D.new()
-	add_child(world)
+	Real.host(self, world)
 	var env := WorldEnvironment.new()
 	var sun := DirectionalLight3D.new()
 	sun.rotation = ShadowKit.SUN_ROTATION  # 빛은 왼쪽 위 하나
@@ -104,6 +104,8 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	e.ambient_light_color = Color("#c7dcd0")
 	e.ambient_light_energy = 0.4
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	if Real.on:
+		Real.light(sun, e)
 	env.environment = e
 	world.add_child(env)
 	view = TrackView.new()
@@ -670,7 +672,7 @@ func _tag_list() -> Array[Dictionary]:
 		var p := av.position + Vector3(0, 3.0, 0)
 		if cam.is_position_behind(p) or p.distance_to(cam.position) > TAG_RANGE:
 			continue
-		out.append({"pos": cam.unproject_position(p), "text": String(remotes[uid]["nick"]), "dist": p.distance_to(cam.position)})
+		out.append({"pos": Real.to_ui(cam.unproject_position(p)), "text": String(remotes[uid]["nick"]), "dist": p.distance_to(cam.position)})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["dist"]) < float(b["dist"]))
 	return out
 

@@ -13,8 +13,9 @@ cp -r web/dist/. build/web/
 cp ASSETS.md build/web/ASSETS.md
 touch build/web/.nojekyll build/web/.gdignore
 if [[ "${1:-}" == "docs" ]]; then
-  rm -rf docs
-  cp -r build/web docs
+  mkdir -p docs
+  find docs -mindepth 1 -maxdepth 1 ! -name trial -exec rm -rf {} +  # docs/trial(디자인 시험판)은 남긴다
+  cp -r build/web/. docs/
   touch docs/.gdignore
   echo "docs/ 갱신"
 fi

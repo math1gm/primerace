@@ -6,7 +6,9 @@ extends RefCounted
 static var _mat: StandardMaterial3D
 
 
-static func material() -> StandardMaterial3D:
+static func material() -> Material:
+	if Real.on:
+		return Real.surface()
 	if _mat == null:
 		_mat = StandardMaterial3D.new()
 		_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -30,6 +32,15 @@ static func finish(st: SurfaceTool) -> ArrayMesh:
 
 
 static func tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+	if Real.on:
+		col = Real.paint(col)
+		var n := Real.front(a, b, c)
+		if n.dot(ShadowKit.sun_side()) < 0.0:  # 해 쪽이 앞면이 되게(그림자 얼룩 방지)
+			n = -n
+			var t := b
+			b = c
+			c = t
+		st.set_normal(n)
 	st.set_color(col)
 	st.add_vertex(a)
 	st.set_color(col)
