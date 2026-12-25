@@ -13,6 +13,8 @@ const CAM_H := 3.2        # 차 뒤 카메라 높이(운전자와 카트가 함�
 const CAM_D := 7.0        # 차 뒤 카메라 거리
 const COUNTDOWN := 3.0
 const BOT_RADIUS := 2.0
+const BOT_SIDE_RATE := 0.3  # 봇이 앞으로 1m 가는 동안 옆으로 옮길 수 있는 거리(m). 서 있으면 옆으로도 못 움직인다
+const BOT_SIDE_TOP := 7.0   # 봇의 옆 이동 최고 속도 m/s
 const SOLO_SLOT := 2      # 혼자 달리기: 앞줄 가운데
 const CROWD_SLOT := 14    # 차 30대: 셋째 줄 가운데(앞뒤로 차가 있게)
 const DUNGEON_MARGIN := 1.6  # 던전 안은 벽 옆 소품이 있어 벽에서 조금 더 떨어져 달린다
@@ -224,6 +226,7 @@ func _spawn_bots(n: int) -> void:
 			"wander": rng.randf_range(-6.0, 6.0),
 			"boost": 0.0,
 			"speed": 0.0,
+			"turn": 0.0,   # 차선을 옮길 때 차 앞머리가 돌아간 각도
 			"rng": rng.randi(),
 		}
 		bots.append(b)
@@ -245,7 +248,7 @@ func _place_bot(i: int, dt: float = 0.0) -> void:
 	if track.zone(int(b.get("sec", -1)), int(b.get("lane", -1)), s) == "dungeon":
 		r = bumpy(s + i * 3.7, float(b.get("speed", 0.0)))
 	bot_nodes[i].position.y += r.x
-	bot_nodes[i].rotation = Vector3(r.y, track.yaw_at(s), r.z)
+	bot_nodes[i].rotation = Vector3(r.y, track.yaw_at(s) + float(b["turn"]), r.z)
 	bot_shadows[i].follow(bot_nodes[i].global_transform, track, s, float(b["d"]), dt)
 
 
@@ -568,11 +571,20 @@ func _bots_step(dt: float, go: bool) -> void:
 			var ans2: int = track.sections[sec_now]["answer"]
 			var pick := ans2 if rng2.randf() < float(b["right"]) else (ans2 + 1 + rng2.randi() % 3) % 4
 			target_d = Track.lane_center(pick)
-		b["d"] = move_toward(float(b["d"]), target_d, 7.0 * dt)
+		var from_d: float = b["d"]
+		b["d"] = move_toward(from_d, target_d, bot_side_speed(sp) * dt)
+		# 옮겨 가는 쪽으로 앞머리를 살짝 돌린다
+		var want_turn := -atan2(float(b["d"]) - from_d, sp * dt) if sp > 0.5 else 0.0
+		b["turn"] = lerpf(float(b["turn"]), want_turn, clampf(dt * 6.0, 0.0, 1.0))
 		var fixed := track.clamp_d(s, float(b["d"]), bl, DUNGEON_MARGIN if z == "dungeon" else 0.9)
 		b["d"] = fixed.x
 		_place_bot(i, dt)
 		_bump_from(bot_nodes[i].position)
+
+
+## 봇이 옆으로 움직이는 속도: 앞으로 가는 속도에 맞춘다(출발 전에는 0)
+static func bot_side_speed(forward: float) -> float:
+	return minf(BOT_SIDE_TOP, forward * BOT_SIDE_RATE)
 
 
 ## 내 차만 튕기기: 다른 차(봇·친구) 위치와 겹치면 내 차를 밀어낸다

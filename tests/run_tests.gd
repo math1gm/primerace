@@ -391,6 +391,40 @@ func _drive(r: RaceScreen) -> Dictionary:
 	return res
 
 
+## 봇은 카운트다운 동안 제자리에 서 있고, 출발한 뒤에도 앞으로 간 만큼만 옆으로 옮긴다
+func _check_bot_start(r: RaceScreen) -> void:
+	var from: Array[Vector3] = []
+	for n in r.bot_nodes:
+		from.append(n.position)
+	var me := r.kart.pos
+	var frames := 0
+	while r.state == "count" and frames < 1200:
+		r.step(1.0 / 60.0)
+		if r.state == "count":
+			frames += 1
+			for i in from.size():
+				if not r.bot_nodes[i].position.is_equal_approx(from[i]):
+					check(false, "출발 전에 봇 %d이(가) 움직임" % i)
+					return
+	check(frames > 60, "카운트다운 동안 봇 29대가 제자리")
+	check(r.kart.pos.distance_to(me) < 0.05, "카운트다운 동안 내 차도 제자리")
+	var slid := 0
+	var shifted := 0.0
+	for f in 90:
+		var old: Array[Vector2] = []
+		for b in r.bots:
+			old.append(Vector2(float(b["s"]), float(b["d"])))
+		r.step(1.0 / 60.0)
+		for i in old.size():
+			var ds := float(r.bots[i]["s"]) - old[i].x
+			var dd := absf(float(r.bots[i]["d"]) - old[i].y)
+			shifted += dd
+			if dd > ds * 0.31 + 0.001:
+				slid += 1
+	check(slid == 0, "출발한 뒤 옆으로 미끄러지는 봇 없음 (%d)" % slid)
+	check(shifted > 10.0, "봇이 저마다 다른 쪽으로 퍼짐 (%.0fm)" % shifted)
+
+
 func test_race_flow() -> void:
 	var r := _new_race(0, -1)
 	var res := _drive(r)
@@ -416,6 +450,7 @@ func test_race_flow() -> void:
 		if float(b["s"]) >= r3.track.start_s:
 			behind = false
 	check(behind, "출발 전 30대 모두 출발선 뒤")
+	_check_bot_start(r3)
 	var res3 := _drive(r3)
 	check(not res3.is_empty(), "29대와 함께 완주")
 	check(int(res3.get("rank", 0)) >= 1, "순위 계산")
