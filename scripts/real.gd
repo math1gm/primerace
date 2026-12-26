@@ -214,6 +214,7 @@ void fragment() {
 static var on := OS.has_feature("trial") or OS.get_cmdline_user_args().has("--trial")
 static var low := false             # 화질 낮음(느린 기기용)
 static var stage3d: SubViewport     # Main이 만든 높은 해상도 화면
+static var _big_font: FontVariation
 static var _mats: Dictionary = {}
 
 
@@ -387,3 +388,31 @@ static func light(sun: DirectionalLight3D, e: Environment) -> void:
 		Land.CITY:
 			e.fog_light_color = Color(0.72, 0.76, 0.80)
 			e.fog_density = 0.0024
+
+
+## 큰 글자(첫 화면 제목·결승 순위). 달리는 느낌으로 조금 기울인다. 글꼴에는 쓰는 글자만 들어 있다.
+static func big_font() -> Font:
+	if _big_font == null:
+		_big_font = FontVariation.new()
+		_big_font.base_font = load(DIR + "BlackHanSans-title.ttf")
+		_big_font.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.16, 1), Vector2.ZERO)
+	return _big_font
+
+
+## 글자가 읽히게 까는 어두운 바탕(from 쪽이 진하고 to 쪽으로 옅어진다)
+static func shade(into: Control, from: Vector2, to: Vector2, strength: float) -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, Color(Pal.BG, strength))
+	g.set_color(1, Color(Pal.BG, 0.0))
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill_from = from
+	t.fill_to = to
+	var r := TextureRect.new()
+	r.texture = t
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	into.add_child(r)
+	return r

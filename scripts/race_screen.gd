@@ -37,6 +37,8 @@ var cam_yaw := 0.0
 var hud: RaceHud
 var sfx: Sfx
 var dust: CPUParticles3D
+var finale: FinishShow = null   # 시험판 결승 장면
+var finish_rank := 0          # 결승선을 지난 순간의 순위(봇과 달릴 때)
 var fx: DriveFx = null         # 시험판에서만: 바퀴 자국·먼지·바람 줄
 var my_look: Look
 var world: Node3D
@@ -408,6 +410,8 @@ func step(dt: float) -> void:
 		_online_step(dt)
 	_handle_events()
 	_update_camera(dt)
+	if finale != null:
+		_finish_step(dt)
 	avatar.position = kart.pos
 	avatar.rotation = Vector3(-atan(track.slope(float(proj["s"]))), kart.yaw, 0)
 	var hops := hop_count(odo)
@@ -425,7 +429,7 @@ func step(dt: float) -> void:
 	my_shadow.follow(avatar.body.global_transform, track, float(proj["s"]), float(proj["d"]), dt)
 	_update_hud()
 
-	if state == "done" and done_time > 2.2:
+	if state == "done" and done_time > (FinishShow.STAY if finale != null else 2.2):
 		state = "finished"
 		finished.emit(result())
 
@@ -503,8 +507,9 @@ func _track_rules() -> void:
 	# 결승
 	if state == "race" and prev_s < track.finish_s and s >= track.finish_s:
 		state = "done"
+		finish_rank = _rank()
 		sfx.play("finish")
-		hud.show_finish(race_time, correct_count(), problems.size())
+		_show_finish()
 	prev_s = s
 
 
@@ -627,7 +632,7 @@ func _online_step(dt: float) -> void:
 		dnf = true
 		state = "done"
 		hud.flash("선생님이 레이스를 끝냈어요")
-		hud.show_finish(-1.0, correct_count(), problems.size())
+		_show_finish()
 	if state == "race":
 		_pos_timer -= dt
 		if _pos_timer <= 0.0:
@@ -793,6 +798,8 @@ func _rank() -> int:
 		return _online_rank()
 	if bots.is_empty():
 		return 0
+	if finish_rank > 0:
+		return finish_rank  # 결승 뒤 멈춘 내 차를 지나가는 봇은 세지 않는다
 	var s: float = proj["s"]
 	var r := 1
 	for b in bots:
@@ -801,10 +808,42 @@ func _rank() -> int:
 	return r
 
 
+## 결승 표시: 원래 게임은 작은 상자, 시험판은 순위를 크게
+func _show_finish() -> void:
+	if not Real.on:
+		hud.show_finish(-1.0 if dnf else race_time, correct_count(), problems.size())
+		return
+	finale = FinishShow.new()
+	finale.side = -1.0 if float(proj["d"]) > 0.0 else 1.0
+	add_child(finale)
+	finale.setup({
+		"time": race_time, "correct": correct_count(), "total": problems.size(), "dnf": dnf,
+		"rank": _rank(), "field": link.players.size() if link != null else bots.size() + 1,
+		"unit": "명" if link != null else "대",
+	})
+	hud.visible = false
+
+
+## 결승 장면 한 걸음: 글자·카메라, 카메라를 가리는 차 숨기기, 늦게 온 친구 기록 반영
+func _finish_step(dt: float) -> void:
+	finale.advance(dt)
+	finale.place_camera(cam, kart.pos, cam_yaw)
+	if not dnf:
+		finale.set_rank(_rank())
+	for i in bot_nodes.size():
+		bot_nodes[i].visible = not FinishShow.blocks(cam, bot_nodes[i])
+		bot_shadows[i].visible = bot_nodes[i].visible
+	for uid in remotes:
+		var car: Node3D = remotes[uid]["node"]
+		car.visible = not FinishShow.blocks(cam, car)
+		(remotes[uid]["shadow"] as Node3D).visible = car.visible
+
+
 ## 함께 달리기 순위: 이번 판에 먼저 결승한 친구 + 나보다 앞에 있는 친구
 func _online_rank() -> int:
 	var finished_me := state == "done" or state == "finished"
 	var my_s := float(proj["s"]) - track.start_s
+	var my_t := snappedf(race_time, 0.1)  # 서버에는 0.1초 단위로 보내므로 같은 단위로 견준다
 	var r := 1
 	for uid in link.players:
 		if uid == link.uid:
@@ -812,7 +851,7 @@ func _online_rank() -> int:
 		var res: Dictionary = link.results.get(uid, {})
 		if not res.is_empty() and int(res.get("round", -1)) == round_no:
 			var t := float(res.get("time", DNF_TIME))
-			if t < DNF_TIME and (not finished_me or dnf or t < race_time):
+			if t < DNF_TIME and (not finished_me or dnf or t < my_t):
 				r += 1
 			continue
 		if finished_me and not dnf:

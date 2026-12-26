@@ -46,6 +46,7 @@ func _run() -> void:
 	test_trial_hud()
 	test_scarf()
 	test_drive_fx()
+	test_finish_show()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1201,3 +1202,86 @@ func test_drive_fx() -> void:
 	check(f.wind == 0.0 and not f.streaks.visible, "부스트가 끝나면 바람 줄도 사라짐")
 	f.queue_free()
 	cam.queue_free()
+
+
+## 시험판 결승 장면: 순위를 크게, 정답 수·기록과 함께. 결승 순위는 결승선을 지난 순간에 정해진다
+func test_finish_show() -> void:
+	# 결승한 뒤 멈춘 내 차를 봇이 지나가도 순위는 그대로
+	var r := _new_race(2, -1)
+	r.t_count = 0.0
+	r.step(1.0 / 60.0)
+	var from := r.track.finish_s - 6.0
+	r.kart.place(r.track.world(from, 0.0), r.track.yaw_at(from))
+	r.kart.speed = Kart.TOP
+	r.proj = r.track.project(r.kart.pos)
+	r.prev_s = from
+	for i in 2:
+		r.bots[i]["s"] = r.track.finish_s + 25.0 if i == 0 else from - 4.0
+		r.bots[i]["d"] = -15.0
+		r.bots[i]["speed"] = Kart.TOP * 0.9
+	var res := _drive(r)
+	check(float(r.bots[1]["s"]) > float(r.proj["s"]), "뒤에 온 봇이 멈춘 내 차를 지나감")
+	check(int(res["rank"]) == 2, "순위는 결승한 순간 그대로 2등 (%d)" % int(res["rank"]))
+	check(r.finale == null and r.hud.finish_panel.visible and r.hud.visible, "원래 게임은 작은 결승 상자 그대로")
+	r.queue_free()
+
+	# 함께 달리기: 0.1초 단위로 같은 기록이면 같은 순위
+	var f := _fake_room("race", -1000.0)
+	var o := _new_online(f, -1)
+	o.state = "done"
+	o.race_time = 83.44
+	f.results["u0"] = {"time": 83.4, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
+	check(o._online_rank() == 1, "같은 기록은 같은 순위")
+	f.results["u2"] = {"time": 83.3, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
+	check(o._online_rank() == 2, "더 빠른 기록은 앞 순위")
+	o.queue_free()
+
+	var info := {"time": 83.4, "correct": 5, "total": 6, "rank": 3, "field": 30, "unit": "명", "dnf": false}
+	var s := FinishShow.new()
+	root.add_child(s)
+	s.setup(info)
+	s.advance(2.0)
+	var big: Label = s.labels["big"]
+	var score: Label = s.labels["score"]
+	check(big.text == "3등" and (s.labels["top"] as Label).text == "결승! 30명 중", "순위와 함께 달린 수")
+	check(score.text == "정답 5 / 6" and (s.labels["time"] as Label).text == "기록 1:23.4", "정답 수와 기록")
+	check(big.get_theme_font_size("font_size") >= 120 and score.get_theme_font_size("font_size") > (s.labels["time"] as Label).get_theme_font_size("font_size"), "순위가 가장 크고, 정답 수가 기록보다 큼")
+	check(big.scale == Vector2.ONE and big.modulate.a == 1.0, "나타난 뒤 제 크기")
+	s.set_rank(28)
+	s.advance(0.1)
+	check(big.text == "28등" and big.position.x + big.size.x < 330.0, "늦게 온 기록 반영, 두 자리 순위도 차를 가리지 않음 (%.0f)" % (big.position.x + big.size.x))
+	check(FinishShow.rank_color(1) == Pal.GOLD and FinishShow.rank_color(4) == Pal.TEXT, "1~3등은 메달 색")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	s.place_camera(cam, Vector3.ZERO, 0.0)
+	check(cam.position.z < -3.0, "카메라가 차 앞쪽으로 돌아감")
+	var texts := ""
+	for l: Label in s.labels.values():
+		texts += l.text
+	s.queue_free()
+
+	info["rank"] = 0
+	var solo := FinishShow.new()
+	root.add_child(solo)
+	solo.setup(info)
+	check((solo.labels["big"] as Label).text == "완주!", "혼자 연습은 순위 대신 완주")
+	texts += (solo.labels["big"] as Label).text
+	solo.queue_free()
+
+	info["dnf"] = true
+	var late := FinishShow.new()
+	root.add_child(late)
+	late.setup(info)
+	check((late.labels["big"] as Label).text == "레이스 끝!" and (late.labels["time"] as Label).text == "결승 전에 끝났어요", "결승 전에 끝났을 때")
+	var held := Transform3D(Basis.IDENTITY, Vector3(1, 2, 3))
+	cam.transform = held
+	late.advance(2.0)
+	late.place_camera(cam, Vector3.ZERO, 0.0)
+	check(cam.transform == held, "결승 못 했으면 카메라가 돌지 않음(벽을 뚫지 않게)")
+	for l: Label in late.labels.values():
+		texts += l.text
+	late.queue_free()
+	cam.queue_free()
+	var face := (Real.big_font() as FontVariation).base_font
+	for ch in texts + "0123456789대" + "".join(RealTitle.TITLE_LINES):
+		check(face.has_char(ch.unicode_at(0)), "큰 글꼴에 있는 글자 '%s'" % ch)

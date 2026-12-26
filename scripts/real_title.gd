@@ -160,15 +160,12 @@ func _make_art() -> void:
 	curtain = ColorRect.new()
 	curtain.color = Color(Pal.BG, 1.0)
 	art.add_child(curtain)
-	_shade.append(_gradient(Vector2(0, 0), Vector2(1, 0), 0.86))  # 왼쪽(제목·버튼 자리)
-	_shade.append(_gradient(Vector2(0, 1), Vector2(0, 0), 0.55))  # 아래쪽(작은 버튼 자리)
-	var f := FontVariation.new()
-	f.base_font = load(Real.DIR + "BlackHanSans-title.ttf")
-	f.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.16, 1), Vector2.ZERO)  # 달리는 느낌으로 기울이기
+	_shade.append(Real.shade(art, Vector2(0, 0), Vector2(1, 0), 0.86))  # 왼쪽(제목·버튼 자리)
+	_shade.append(Real.shade(art, Vector2(0, 1), Vector2(0, 0), 0.55))  # 아래쪽(작은 버튼 자리)
 	for i in TITLE_LINES.size():
 		var l := Label.new()
 		l.text = TITLE_LINES[i]
-		l.add_theme_font_override("font", f)
+		l.add_theme_font_override("font", Real.big_font())
 		l.add_theme_color_override("font_color", Pal.TEXT if i == 0 else Pal.GOLD)
 		l.add_theme_color_override("font_shadow_color", Color(Pal.BG, 0.75))
 		art.add_child(l)
@@ -179,23 +176,6 @@ func _make_art() -> void:
 	else:
 		add_child(art)
 	_fit_art()
-
-
-func _gradient(from: Vector2, to: Vector2, strength: float) -> TextureRect:
-	var g := Gradient.new()
-	g.set_color(0, Color(Pal.BG, strength))
-	g.set_color(1, Color(Pal.BG, 0.0))
-	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
-	var t := GradientTexture2D.new()
-	t.gradient = g
-	t.fill_from = from
-	t.fill_to = to
-	var r := TextureRect.new()
-	r.texture = t
-	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	r.stretch_mode = TextureRect.STRETCH_SCALE
-	art.add_child(r)
-	return r
 
 
 ## 창 크기가 바뀌면 제목 크기를 다시 맞춘다
