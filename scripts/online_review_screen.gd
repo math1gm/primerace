@@ -28,7 +28,9 @@ func setup(net: NetLink, probs: Array[Dictionary], result: Dictionary) -> void:
 	if not result.is_empty():
 		for c in result["choices"]:
 			my_choices.append(int(c))
-		my_time = snappedf(float(result["time"]), 0.1)  # 서버에 보낸 기록과 같은 단위
+		my_time = float(result["time"])
+		if Real.on:
+			my_time = snappedf(my_time, 0.1)  # 서버에 보낸 기록과 같은 단위(시험판에만 반영)
 		my_correct = int(result["correct"])
 		my_dnf = bool(result.get("dnf", false))
 	else:

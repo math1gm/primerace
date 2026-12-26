@@ -1231,9 +1231,12 @@ func test_finish_show() -> void:
 	o.state = "done"
 	o.race_time = 83.44
 	f.results["u0"] = {"time": 83.4, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
-	check(o._online_rank() == 1, "같은 기록은 같은 순위")
+	var was_on := Real.on
+	Real.on = true
+	check(o._online_rank() == 1, "시험판: 같은 기록은 같은 순위")
 	f.results["u2"] = {"time": 83.3, "correct": 6, "choices": "3,2,0,2,1,1", "round": 1}
 	check(o._online_rank() == 2, "더 빠른 기록은 앞 순위")
+	Real.on = was_on
 	o.queue_free()
 
 	var info := {"time": 83.4, "correct": 5, "total": 6, "rank": 3, "field": 30, "unit": "명", "dnf": false}

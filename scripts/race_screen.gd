@@ -843,7 +843,8 @@ func _finish_step(dt: float) -> void:
 func _online_rank() -> int:
 	var finished_me := state == "done" or state == "finished"
 	var my_s := float(proj["s"]) - track.start_s
-	var my_t := snappedf(race_time, 0.1)  # 서버에는 0.1초 단위로 보내므로 같은 단위로 견준다
+	# 서버에는 0.1초 단위로 보내므로 같은 단위로 견준다(시험판에만 반영)
+	var my_t := snappedf(race_time, 0.1) if Real.on else race_time
 	var r := 1
 	for uid in link.players:
 		if uid == link.uid:
