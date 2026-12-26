@@ -71,9 +71,10 @@ func setup(_problem_count: int, errors: Array[String], online_ok: bool = false) 
 		Real.dusk = not Real.dusk
 		if light_changed.is_valid():
 			light_changed.call())
-	var tag := Ui.label("디자인 시험판", Pal.TEXT)
-	add_child(tag)
-	tag.position = Vector2(632 - tag.get_minimum_size().x, 8)
+	if Real.preview:
+		var tag := Ui.label("디자인 시험판", Pal.TEXT)
+		add_child(tag)
+		tag.position = Vector2(632 - tag.get_minimum_size().x, 8)
 	if not errors.is_empty():
 		var e := Ui.label("문제 파일 확인: " + errors[0], Pal.BAD)
 		e.position = Vector2(8, 4)

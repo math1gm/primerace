@@ -37,6 +37,7 @@ var cam_yaw := 0.0
 var hud: RaceHud
 var sfx: Sfx
 var dust: CPUParticles3D
+var skipped := 0.0             # 느린 기기에서 한 걸음(0.05초)보다 더 지난 시간. 결승 표시는 실제 시간만큼만 보인다
 var finale: FinishShow = null   # 시험판 결승 장면
 var finish_rank := 0          # 결승선을 지난 순간의 순위(봇과 달릴 때)
 var fx: DriveFx = null         # 시험판에서만: 바퀴 자국·먼지·바람 줄
@@ -373,9 +374,11 @@ func _process(delta: float) -> void:
 		sfx.stop_loops()
 		return
 	var dt := minf(delta, 1.0 / 20.0)
+	skipped = clampf(delta - dt, 0.0, 0.5)
 	if state == "race":
 		frame_times.append(delta)
 	step(dt)
+	skipped = 0.0
 
 
 func step(dt: float) -> void:
@@ -405,7 +408,7 @@ func step(dt: float) -> void:
 	if racing:
 		race_time += dt
 	elif state == "done":
-		done_time += dt
+		done_time += dt + skipped
 
 	_track_rules()
 	_bots_step(dt, racing or state == "done")
@@ -848,7 +851,7 @@ func _show_finish() -> void:
 
 ## 결승 장면 한 걸음: 글자·카메라, 카메라를 가리는 차 숨기기, 늦게 온 친구 기록 반영
 func _finish_step(dt: float) -> void:
-	finale.advance(dt)
+	finale.advance(dt + skipped)
 	finale.place_camera(cam, kart.pos, cam_yaw)
 	if not dnf:
 		finale.set_rank(_rank())

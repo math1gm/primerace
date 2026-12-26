@@ -1,6 +1,8 @@
 class_name Real
 extends RefCounted
-## 현실적인 디자인 시험판. 내보내기 설정 "Trial"(기능 이름 trial)에서만 켜지고, 원래 게임에서는 늘 꺼져 있다.
+## 현실적인 디자인. 2026-12-26부터 학생 주소의 기본 디자인이다(다른 파일 주석의 "시험판"은 이 디자인을 말한다).
+## 처음 디자인(픽셀, 팔레트 44색)은 내보내기 설정 "Classic"(기능 이름 classic)에서만 켜진다.
+## 설정 "Trial"(기능 이름 trial)은 같은 디자인에 "디자인 시험판" 표시만 붙는다. 다음 변경을 먼저 보여 줄 때 쓴다.
 ## 규칙·주행·문제는 같고 그리는 방법만 다르다:
 ## - 3D는 640×360 화면 뒤의 높은 해상도 화면에 따로 그린다(글자·버튼은 그대로)
 ## - MeshKit의 팔레트 색을 재질(아스팔트·잔디·콘크리트·페인트·물·모래)로 바꿔 질감과 햇빛·그림자를 입힌다
@@ -225,7 +227,8 @@ void fragment() {
 }
 "
 
-static var on := OS.has_feature("trial") or OS.get_cmdline_user_args().has("--trial")
+static var on := not (OS.has_feature("classic") or OS.get_cmdline_user_args().has("--classic"))
+static var preview := OS.has_feature("trial")   # 첫 화면에 "디자인 시험판"이라고 알릴지
 static var low := false             # 화질 낮음(느린 기기용)
 static var dusk := true             # 노을(false면 낮). 이 기기에서 보이는 빛만 바꾼다
 static var stage3d: SubViewport     # Main이 만든 높은 해상도 화면

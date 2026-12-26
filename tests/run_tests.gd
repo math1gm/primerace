@@ -23,6 +23,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	problems = ProblemSet.from_file("res://data/problems_example.csv")
+	check(Real.on and not Real.preview, "기본은 새 디자인이고 시험판 표시는 없음")
+	Real.on = false  # 아래는 처음 디자인(Classic) 기준. 새 디자인 검사는 각자 켜고 끈다
 	test_problem_set()
 	test_feedback()
 	test_track()
@@ -49,6 +51,7 @@ func _run() -> void:
 	test_finish_show()
 	test_driver()
 	test_dusk()
+	test_slow_device()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1417,3 +1420,22 @@ func test_dusk() -> void:
 	sun.free()
 	Real.on = was_on
 	Real.dusk = was_dusk
+
+
+## 느린 기기(초당 2.5장)에서도 결승 표시는 실제 시간만큼만 보이고 복기로 넘어간다. 안내 글이 없으면 빈 상자도 없다
+func test_slow_device() -> void:
+	var was_on := Real.on
+	Real.on = true
+	var r := _new_race(0, 0)
+	check(not r.hud.hint_panel.visible, "첫 안내가 나오기 전에는 빈 상자가 보이지 않음")
+	var done := [0]
+	r.finished.connect(func(_res: Dictionary) -> void: done[0] += 1)
+	r.state = "done"
+	r._show_finish()
+	var frames := 0
+	while done[0] == 0 and frames < 100:
+		r._process(0.4)
+		frames += 1
+	check(done[0] == 1 and absf(frames * 0.4 - FinishShow.STAY) < 0.9, "느린 기기에서도 약 %.1f초 뒤 복기로(%.1f초)" % [FinishShow.STAY, frames * 0.4])
+	r.free()
+	Real.on = was_on

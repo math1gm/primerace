@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 현실적인 디자인 시험판(Real) 웹 빌드 → docs/trial/. 원래 게임(docs/)은 건드리지 않는다.
+# 다음 변경을 먼저 보여 주는 시험판 웹 빌드 → docs/trial/. 학생 주소(docs/)는 건드리지 않는다.
 # 쓰는 법: GODOT=/경로/Godot_v4.8-stable_linux.x86_64 tools/build_trial.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."

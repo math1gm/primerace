@@ -1,0 +1,47 @@
+/* 게임과 같은 팔레트(Resurrect 64에서 고른 색). 전자칠판에서 멀리서도 읽히게 큰 글씨·높은 명암 대비. */
+:root { --bg:#2e222f; --panel:#3e3546; --panel2:#625565; --line:#7f708a; --text:#ffffff; --quiet:#c7dcd0;
+  --good:#1ebc73; --bad:#e83b3b; --gold:#f9c22b; --a:#e83b3b; --b:#4d65b4; --c:#f79617; --d:#905ea9; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:20px/1.5 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif; }
+header { display:flex; align-items:center; gap:24px; padding:12px 28px; background:var(--panel); border-bottom:3px solid var(--gold); }
+h1 { margin:0; font-size:28px; color:var(--gold); } h1 small { color:var(--quiet); font-size:18px; }
+main { padding:24px 28px; max-width:1400px; margin:auto; }
+h2 { font-size:30px; margin:8px 0 16px; } h3 { margin:16px 0 8px; }
+.status { margin:0; color:var(--quiet); } .bad, .status.bad { color:#f68181; }
+.big { font-size:32px; }
+button { font:inherit; border:3px solid var(--bg); padding:14px 24px; min-height:56px; cursor:pointer; color:var(--text); background:var(--panel2); }
+button:hover { border-color:var(--quiet); } button:disabled { opacity:.5; cursor:default; }
+button.go { background:var(--good); color:var(--bg); font-weight:bold; }
+button.quiet { background:var(--panel); }
+button:focus-visible { outline:4px solid var(--gold); }
+.sets { display:flex; flex-wrap:wrap; gap:12px; }
+.set { display:flex; flex-direction:column; align-items:flex-start; text-align:left; min-width:280px; }
+.set span { color:var(--quiet); font-size:16px; }
+.upload { display:block; margin:16px 0 4px; } .hint { color:var(--quiet); font-size:17px; }
+#preview li { margin:4px 0; } .ans { color:var(--good); margin-left:12px; font-size:17px; }
+.join { display:flex; gap:40px; align-items:center; flex-wrap:wrap; }
+#qr { background:#fff; padding:12px; width:360px; height:360px; image-rendering:pixelated; }
+.label { margin:0; color:var(--quiet); } .code { font-size:120px; line-height:1; margin:0 0 12px; letter-spacing:12px; color:var(--gold); font-weight:bold; }
+.url { font-size:15px; color:var(--line); word-break:break-all; } .count { font-size:26px; color:var(--good); }
+.nicks { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0; }
+.nick { background:var(--panel); border:2px solid var(--line); padding:4px 12px; }
+.row { display:flex; gap:12px; flex-wrap:wrap; margin-top:24px; }
+.ranking { columns:2; font-size:24px; padding-left:0; list-style:none; }
+.ranking li { padding:6px 12px; margin-bottom:6px; background:var(--panel); break-inside:avoid; display:flex; gap:12px; }
+.ranking li.done { border-left:8px solid var(--good); } .ranking li span { margin-left:auto; color:var(--quiet); }
+.review-head { display:flex; align-items:center; gap:24px; font-size:28px; }
+.nav { font-size:26px; min-width:160px; }
+#review-body h2 { font-size:40px; } sup { font-size:.65em; }
+.opts { list-style:none; padding:0; }
+.opts li { display:grid; grid-template-columns:260px 1fr 210px; gap:16px; align-items:center; font-size:32px; padding:10px 16px; margin:8px 0; background:var(--panel); border-left:12px solid var(--line); }
+.opts li.lane0 { border-color:var(--a); } .opts li.lane1 { border-color:var(--b); } .opts li.lane2 { border-color:var(--c); } .opts li.lane3 { border-color:var(--d); }
+.opts li.right { outline:4px solid var(--good); }
+.bar { display:block; height:28px; background:var(--bg); } .bar i { display:block; height:100%; background:var(--quiet); }
+.opts li.right .bar i { background:var(--good); } .opts em { font-style:normal; color:var(--quiet); white-space:nowrap; }
+.explain { font-size:30px; } .miscon { font-size:26px; color:var(--gold); } .ask { font-size:26px; color:var(--quiet); }
+.summary { font-size:24px; } .summary li { display:grid; grid-template-columns:1fr 300px 80px; gap:16px; align-items:center; margin:8px 0; }
+.summary .bar i { background:var(--good); }
+.pick { min-width:200px; } .pick[aria-pressed="true"] { background:var(--gold); color:var(--bg); border-color:var(--text); }
+.pick[aria-pressed="true"] span { color:var(--bg); }
+[data-pick] { margin-bottom:12px; } #make-room { margin-top:12px; }
+.land { margin-top:24px; } .land summary { cursor:pointer; padding:12px 0; font-size:22px; color:var(--quiet); }

@@ -138,6 +138,7 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 	hint_label = Ui.label("", Pal.TEXT)
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_panel.add_child(hint_label)
+	hint_panel.visible = false
 	add_child(hint_panel)
 
 	speed_text = PixelText.new()

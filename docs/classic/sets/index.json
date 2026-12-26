@@ -1,0 +1,18 @@
+[
+ {
+  "name": "소인수분해 기초 (예시 6문제)",
+  "file": "set01_basic.csv"
+ },
+ {
+  "name": "소인수분해 기초 2 (6문제)",
+  "file": "set02_basic.csv"
+ },
+ {
+  "name": "소인수분해 기초 3 (6문제)",
+  "file": "set03_basic.csv"
+ },
+ {
+  "name": "소인수분해 기초 4 (6문제)",
+  "file": "set04_basic.csv"
+ }
+]

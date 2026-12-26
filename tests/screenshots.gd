@@ -6,6 +6,7 @@ var main: Control
 
 
 func _initialize() -> void:
+	Real.on = false  # 팔레트 검사용이라 처음 디자인(Classic)으로 찍는다
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		out_dir = args[0]
