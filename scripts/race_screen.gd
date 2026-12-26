@@ -11,6 +11,8 @@ signal finished(result: Dictionary)
 
 const CAM_H := 3.2        # 차 뒤 카메라 높이(운전자와 카트가 함께 보이게)
 const CAM_D := 7.0        # 차 뒤 카메라 거리
+const NEAR_CAM_H := 2.8   # 시험판은 카메라를 당겨 운전자와 차가 크게 보이게
+const NEAR_CAM_D := 5.0
 const COUNTDOWN := 3.0
 const BOT_RADIUS := 2.0
 const BOT_SIDE_RATE := 0.3  # 봇이 앞으로 1m 가는 동안 옆으로 옮길 수 있는 거리(m). 서 있으면 옆으로도 못 움직인다
@@ -125,6 +127,8 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	avatar = Avatar.new()
 	avatar.look = my_look
 	world.add_child(avatar)
+	if avatar.scarf != null:
+		avatar.scarf.set_long(true)
 	my_shadow = CarShadow.make(my_look)
 	world.add_child(my_shadow)
 	dust = _make_dust()
@@ -721,8 +725,8 @@ func _tag_list() -> Array[Dictionary]:
 
 ## 차 뒤를 따라가는 카메라. 방향은 조금 늦게 따라가 회전·드리프트가 보이게 한다.
 func _update_camera(dt: float) -> void:
-	var h := CAM_H
-	var dist := CAM_D
+	var h := NEAR_CAM_H if Real.on else CAM_H
+	var dist := NEAR_CAM_D if Real.on else CAM_D
 	cam_yaw = lerp_angle(cam_yaw, kart.move_yaw, clampf(dt * 5.0, 0.0, 1.0)) if dt > 0.0 else kart.yaw
 	var back := Vector3(0, 0, 1).rotated(Vector3.UP, cam_yaw)
 	var want := kart.pos + back * dist

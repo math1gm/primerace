@@ -114,6 +114,8 @@ func build() -> Node3D:
 		d.scale = Vector3.ONE * DRIVER_SCALE
 		m.add_child(d)
 		_paint(d, t)
+	if Real.on:
+		root.add_child(Scarf.make(self))
 	return root
 
 

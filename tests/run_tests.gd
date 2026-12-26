@@ -44,6 +44,7 @@ func _run() -> void:
 	test_gravel_sound()
 	test_trial_title()
 	test_trial_hud()
+	test_scarf()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1114,3 +1115,31 @@ func test_trial_hud() -> void:
 	h.update_race(1.0, 20.0, -1, {}, 0, "", false, 0, true)
 	check(h.hint_label.text.begins_with("반대 방향") and h.hint_panel.visible, "거꾸로 가면 늘 알려 줌")
 	h.queue_free()
+
+
+## 시험판 목도리: 달리면 뒤로 펴지고, 커브에서는 끝이 늦게 따라오며, 멈추면 내려앉는다
+func test_scarf() -> void:
+	var plain := Look.make(0, 0, 0).build()
+	check(plain.get_node_or_null("Scarf") == null, "원래 게임 차에는 목도리 없음")
+	plain.free()
+	check(Scarf.COLORS.size() == Look.BODY_COLORS.size() and Scarf.FIT.size() == Look.TYPES.size(), "차 색·종류마다 목도리 정보")
+	for k in Look.TYPES.size():
+		var s := Scarf.make(Look.make(k, k, 0))
+		root.add_child(s)
+		s.set_process(false)
+		check(s.mesh.get_faces().size() / 3 < 320, "목도리 %d는 가벼움(%d)" % [k, s.mesh.get_faces().size() / 3])
+		for i in 60:
+			s.blow(Vector3.ZERO, 1.0 / 60.0)
+		check(s.wind == 0.0 and s.far.y < -0.5, "멈추면 늘어짐")
+		for i in 120:
+			s.blow(Vector3(0, 0, -Kart.TOP), 1.0 / 60.0)  # 앞(-z)으로 달리기
+		check(s.wind == 1.0 and s.near.z > 0.9 and s.far.z > 0.9, "달리면 뒤로 펴짐")
+		var before := s.far
+		for i in 6:
+			s.blow(Vector3(-Kart.TOP, 0, 0), 1.0 / 60.0)  # 갑자기 왼쪽으로
+		check(s.near.x > s.far.x and s.far.x > before.x, "띠 끝이 뿌리보다 늦게 따라옴")
+		var held := s.near
+		s.blow(Vector3(0, 0, 5000.0), 1.0 / 60.0)
+		check(s.near == held, "자리를 옮긴 것은 바람으로 치지 않음")
+		check(is_equal_approx(s.near.length(), 1.0) and is_equal_approx(s.far.length(), 1.0), "띠 길이가 변하지 않음")
+		s.queue_free()

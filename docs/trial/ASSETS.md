@@ -13,6 +13,7 @@
 | assets/real/BlackHanSans-title.ttf (시험판 첫 화면 제목, "소인수 레이싱" 글자만) | https://github.com/zesstype/Black-Han-Sans (Google Fonts) | Zess Type | SIL OFL 1.1 (assets/real/BlackHanSans-OFL.txt) |
 | assets/real/* (디자인 시험판의 아스팔트·잔디·콘크리트·껍질 질감, 잎·풀, 하늘) | tools/real_art.py 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 선인장·야자수·눈사람·빌딩, 테마별 먼 풍경(설산·바위산·고층 빌딩), 눈 | scripts/land_props.gd, track_view.gd, race_screen.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
+| 운전자 목도리(디자인 시험판) | scripts/scarf.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 소리 | scripts/sfx.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | primerace-net.js·teacher.js에 묶인 Firebase JS SDK 13.5.1 | https://github.com/firebase/firebase-js-sdk (npm firebase) | Google | Apache-2.0 |
 | teacher.js에 묶인 QR 코드 그리기 | https://github.com/soldair/node-qrcode (npm qrcode 1.5.4) | Ryan Day | MIT |

@@ -8,7 +8,7 @@ const DEMO_BOTS := 9
 const LOOP_FROM := 30.0      # 출발선을 지난 뒤부터
 const FADE := 0.35           # 처음으로 되감을 때 어두워졌다 밝아지는 시간
 const CAR_RIGHT := 2.3       # 제목을 가리지 않게 차를 화면 오른쪽으로 밀기(m)
-const FOV := 50.0            # 게임보다 좁게 잡아 차가 크게 보이게
+const FOV := 62.0            # 게임보다 좁게 잡아 차가 크게 보이게
 const TITLE_LINES := ["소인수", "레이싱"]
 const TITLE_PX := 84.0       # 640×360 기준 제목 글자 크기
 
