@@ -43,6 +43,16 @@ var minimap: MiniMap
 var tags: Array[PanelContainer] = []
 const MAX_TAGS := 8   # 별명은 가까운 친구 8명까지만(화면이 복잡하지 않게)
 
+## 시험판: 문제에 눈이 가도록 FPS는 숨기고, 게이지·안내 글은 필요할 때만 잠깐 보여 준다
+const GAUGE_STAY := 1.5     # 게이지가 차오르기를 멈춘 뒤 남아 있는 시간
+const HINT_STAY := 5.0      # 안내 글 하나를 보여 주는 시간(레이스에서 처음 한 번만)
+var calm := Real.on
+var _gauge_was := 0.0
+var _gauge_t := 0.0
+var _hint_now := ""
+var _hint_t := 0.0
+var _hints_seen: Dictionary = {}
+
 
 func setup(problem_total: int, perf_mode: bool) -> void:
 	total = problem_total
@@ -122,6 +132,7 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 	fps_label.position = Vector2(560, 340)
 	fps_label.size = Vector2(72, 14)
 	fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	fps_label.visible = not calm  # 시험판은 F 키를 누르면 보인다
 	add_child(fps_label)
 	hint_panel = Ui.panel(Pal.BG, Pal.BG)
 	hint_label = Ui.label("", Pal.TEXT)
@@ -281,6 +292,35 @@ func update_gauge(gauge: float, super_frac: float, blocked: bool) -> void:
 			gauge_label.text = "부스트 게이지 · 드리프트로 채우기"
 		gauge_label.add_theme_color_override("font_color", Pal.GOLD if full else Pal.TEXT_QUIET)
 	touch_boost.visible = _touch_on and full and super_frac <= 0.0 and not blocked
+	if calm:
+		_show_gauge(calm_gauge(gauge, super_frac, blocked, get_process_delta_time()))
+
+
+func _show_gauge(on: bool) -> void:
+	gauge_label.visible = on
+	gauge_back.visible = on
+
+
+## 게이지를 보여 줄 때인지: 채우는 중(멈춘 뒤 잠깐까지), 가득 차서 쓸 수 있을 때, 부스트 중
+func calm_gauge(gauge: float, super_frac: float, blocked: bool, dt: float) -> bool:
+	_gauge_t = GAUGE_STAY if gauge > _gauge_was else maxf(0.0, _gauge_t - dt)
+	_gauge_was = gauge
+	if super_frac > 0.0:
+		return true
+	if blocked:
+		return false  # 갈림길 안에서는 해설을 읽는 때이고 부스트도 못 쓴다
+	return gauge >= 1.0 or _gauge_t > 0.0
+
+
+## 안내 글을 보여 줄 때인지: 같은 안내는 처음 한 번, HINT_STAY초 동안만
+func calm_hint(text: String, dt: float) -> String:
+	if text != _hint_now:
+		if _hint_now != "":
+			_hints_seen[_hint_now] = true
+		_hint_now = text
+		_hint_t = 0.0 if _hints_seen.has(text) else HINT_STAY
+	_hint_t = maxf(0.0, _hint_t - dt)
+	return text if _hint_t > 0.0 else ""
 
 
 func pause_hit(pos: Vector2) -> bool:
@@ -368,7 +408,11 @@ func update_race(time: float, speed: float, si: int, item: Dictionary, lane: int
 			var fill: Color = Pal.LANES[i] if (mine or not locked) else Pal.PANEL
 			opt_boxes[i].add_theme_stylebox_override("panel", Ui.box(fill, Pal.TEXT if mine else Pal.BG, 3 if mine else 2))
 			opt_labels[i].add_theme_color_override("font_color", Ui.text_on(fill) if (mine or not locked) else Pal.LINE)
-	var hint := "반대 방향이에요! 한쪽으로 길게 꺾어 돌아요" if backwards else state_hint(phase, water)
+	var hint := state_hint(phase, water)
+	if calm:
+		hint = calm_hint(hint, 0.0 if count_text.visible else get_process_delta_time())
+	if backwards:  # 거꾸로 갈 때는 바로 설 때까지 늘 알려 준다
+		hint = "반대 방향이에요! 한쪽으로 길게 꺾어 돌아요"
 	if hint != hint_label.text and count_text.visible == false:
 		set_hint(hint)
 

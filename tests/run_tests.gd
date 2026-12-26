@@ -42,6 +42,8 @@ func _run() -> void:
 	test_sets_and_minimap()
 	test_shadows()
 	test_gravel_sound()
+	test_trial_title()
+	test_trial_hud()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1032,3 +1034,83 @@ func test_gravel_sound() -> void:
 	check(not sfx.engine.playing, "멈춤 때 모두 조용히")
 	Sfx.muted = true
 	r.queue_free()
+
+
+## 시험판 첫 화면: 버튼이 겹치지 않고, 뒤의 달리는 장면이 끝없이 되풀이되며 소리를 내지 않는다
+func test_trial_title() -> void:
+	var t := RealTitle.new()
+	root.add_child(t)
+	t.theme = Ui.theme()
+	t.setup(problems.size(), problems.errors, true)
+	var got: Array[String] = []
+	t.start.connect(func(n: int) -> void: got.append("start %d" % n))
+	t.garage.connect(func() -> void: got.append("garage"))
+	t.online.connect(func() -> void: got.append("online"))
+	var boxes: Array[Rect2] = []
+	for c in t.get_children():
+		if c is Button:
+			var b := c as Button
+			var at := Rect2(b.position, b.size.max(b.get_combined_minimum_size()))
+			check(at.size.x >= 44.0 and at.size.y >= 44.0, "시험판 첫 화면 버튼 크기: %s" % b.text)
+			check(Rect2(0, 0, 640, 360).encloses(at), "버튼이 화면 안: %s" % b.text)
+			for o in boxes:
+				check(not o.intersects(at), "버튼이 겹치지 않음: %s" % b.text)
+			boxes.append(at)
+			if b != t.sound_btn and b != t.quality_btn:
+				b.pressed.emit()
+	check(boxes.size() == 6, "버튼 6개")
+	check(got == ["online", "start 0", "start 29", "garage"], "버튼 동작 %s" % [got])
+
+	t.start_demo(problems.items, Look.make(0, 0, 0), Land.FOREST)
+	check(t.demo.sfx is RealTitle.Quiet, "달리는 장면은 소리 없음")
+	check(not t.demo.is_processing_input() and not t.demo.hud.visible, "달리는 장면은 조작을 받지 않고 글자를 숨김")
+	var rewinds := 0
+	var before := float(t.demo.proj["s"])
+	var stuck := 0
+	for i in 30 * 100:
+		t.advance(1.0 / 30.0)
+		var s := float(t.demo.proj["s"])
+		if s < before - 100.0:
+			rewinds += 1
+		stuck = stuck + 1 if t.demo.kart.speed < 5.0 else 0
+		if stuck > 60:
+			break
+		before = s
+	check(rewinds >= 2 and stuck <= 60, "달리는 장면이 막힘없이 되풀이됨(%d번)" % rewinds)
+	check(t.demo.state == "race" and t.demo.choices[0] == int(problems.items[0]["answer"]), "정답 코스로 달림")
+	t.queue_free()
+
+
+## 시험판 주행 화면: FPS는 숨기고 게이지·안내 글은 필요할 때만
+func test_trial_hud() -> void:
+	var plain := RaceHud.new()
+	root.add_child(plain)
+	plain.setup(6, false)
+	plain.update_gauge(0.0, 0.0, false)
+	check(plain.fps_label.visible and plain.gauge_back.visible, "원래 게임은 FPS·게이지를 늘 보여 줌")
+	plain.queue_free()
+
+	var h := RaceHud.new()
+	h.calm = true
+	root.add_child(h)
+	h.setup(6, false)
+	check(not h.fps_label.visible, "시험판은 FPS 숨김")
+	h.update_gauge(0.0, 0.0, false)
+	check(not h.gauge_back.visible and not h.gauge_label.visible, "게이지가 비어 있으면 숨김")
+	h.update_gauge(0.2, 0.0, false)
+	check(h.gauge_back.visible and h.gauge_label.visible, "드리프트로 채우면 나타남")
+	check(h.calm_gauge(0.2, 0.0, false, 1.0) and not h.calm_gauge(0.2, 0.0, false, 1.0), "채우기를 멈추면 잠깐 뒤 사라짐")
+	check(h.calm_gauge(1.0, 0.0, false, 9.0) and h.calm_gauge(1.0, 0.0, false, 9.0), "가득 차면 계속 보임")
+	check(not h.calm_gauge(1.0, 0.0, true, 0.1), "갈림길 안에서는 숨김")
+	check(h.calm_gauge(0.0, 0.5, true, 0.1), "부스트 중에는 보임")
+
+	var think := h.state_hint("think", false)
+	check(h.calm_hint(think, 0.1) == think, "안내 글은 처음에 보임")
+	check(h.calm_hint(think, RaceHud.HINT_STAY) == "", "안내 글은 몇 초 뒤 사라짐")
+	h.calm_hint("", 0.1)
+	check(h.calm_hint(think, 0.1) == "", "같은 안내는 두 번 나오지 않음")
+	check(h.calm_hint(h.state_hint("think", true), 0.1) != "", "처음 보는 안내는 나옴")
+	h.count_text.visible = false
+	h.update_race(1.0, 20.0, -1, {}, 0, "", false, 0, true)
+	check(h.hint_label.text.begins_with("반대 방향") and h.hint_panel.visible, "거꾸로 가면 늘 알려 줌")
+	h.queue_free()

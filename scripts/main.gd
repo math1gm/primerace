@@ -106,26 +106,23 @@ func _swap(next: Control) -> void:
 
 
 func show_title() -> void:
-	var t := TitleScreen.new()
+	var t: TitleScreen = RealTitle.new() if Real.on else TitleScreen.new()
 	t.setup(problems.size(), problems.errors, link != null)
 	t.start.connect(show_select)
 	t.garage.connect(show_garage.bind(false))
 	t.online.connect(func() -> void: show_join(""))
 	_swap(t)
-	if Real.on:
-		var tag := Ui.label("디자인 시험판")
-		tag.position = Vector2(8, 6)
-		t.add_child(tag)
-		var q := Ui.button("", Pal.PANEL_LIGHT, Pal.TEXT)
-		var show := func() -> void: q.text = "화질: 낮음" if Real.low else "화질: 높음"
-		show.call()
-		q.position = Vector2(8, 28)
-		q.size = Vector2(104, 44)
-		q.pressed.connect(func() -> void:
-			Real.low = not Real.low
-			show.call()
-			_center())
-		t.add_child(q)
+	if t is RealTitle:
+		(t as RealTitle).quality_changed = _center
+		_run_title_demo(t as RealTitle)
+
+
+## 시험판 첫 화면 뒤의 달리는 장면. 제목과 버튼을 먼저 그린 다음에 만든다.
+func _run_title_demo(t: RealTitle) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(t) and t == screen:
+		t.start_demo(problems.items, look, theme_no)
 
 
 func show_garage(first_time: bool) -> void:
