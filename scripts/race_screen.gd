@@ -37,6 +37,7 @@ var cam_yaw := 0.0
 var hud: RaceHud
 var sfx: Sfx
 var dust: CPUParticles3D
+var fx: DriveFx = null         # 시험판에서만: 바퀴 자국·먼지·바람 줄
 var my_look: Look
 var world: Node3D
 
@@ -131,6 +132,10 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 		avatar.scarf.set_long(true)
 	my_shadow = CarShadow.make(my_look)
 	world.add_child(my_shadow)
+	if Real.on:
+		fx = DriveFx.new()
+		world.add_child(fx)
+		fx.setup(cam, my_look.kind)
 	dust = _make_dust()
 	cam.add_child(dust)
 	if Land.now == Land.SNOW:
@@ -410,7 +415,11 @@ func step(dt: float) -> void:
 	if kart.in_dungeon and hop_count(odo) != hops:
 		sfx.thud(kart.speed / (Kart.TOP * Kart.DUNGEON_MUL))
 	rough = bumpy(odo, kart.speed) if kart.in_dungeon else rough.lerp(Vector3.ZERO, clampf(dt * 8.0, 0.0, 1.0))
-	avatar.animate(dt, kart.steer, kart.speed, wrapf(kart.move_yaw - kart.yaw, -PI, PI) * 0.6 if kart.drifting else 0.0, rough)
+	var slide := wrapf(kart.move_yaw - kart.yaw, -PI, PI) * 0.6 if kart.drifting else 0.0
+	avatar.animate(dt, kart.steer, kart.speed, slide, rough)
+	if fx != null:
+		var at := float(proj["s"])
+		fx.update(dt, kart, avatar.transform, slide, track.in_tunnel(at) or track.in_fork_tunnel(at))
 	sfx.set_engine(kart.speed / Kart.TOP, state != "count" and not kart.in_dungeon)
 	sfx.set_gravel(kart.speed / Kart.TOP, kart.in_dungeon)
 	my_shadow.follow(avatar.body.global_transform, track, float(proj["s"]), float(proj["d"]), dt)

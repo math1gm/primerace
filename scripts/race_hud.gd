@@ -165,6 +165,9 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 	gauge_label.position = Vector2(232, 290)
 	gauge_label.size = Vector2(176, 14)
 	gauge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if calm:  # 목도리와 겹쳐도 글자가 읽히게
+		gauge_label.add_theme_color_override("font_outline_color", Pal.BG)
+		gauge_label.add_theme_constant_override("outline_size", 4)
 	add_child(gauge_label)
 	gauge_back = ColorRect.new()
 	gauge_back.color = Pal.BG

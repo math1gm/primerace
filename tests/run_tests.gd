@@ -45,6 +45,7 @@ func _run() -> void:
 	test_trial_title()
 	test_trial_hud()
 	test_scarf()
+	test_drive_fx()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1096,6 +1097,7 @@ func test_trial_hud() -> void:
 	root.add_child(h)
 	h.setup(6, false)
 	check(not h.fps_label.visible, "시험판은 FPS 숨김")
+	check(h.gauge_label.get_theme_constant("outline_size") > 0, "시험판 게이지 글자는 목도리와 겹쳐도 읽힘")
 	h.update_gauge(0.0, 0.0, false)
 	check(not h.gauge_back.visible and not h.gauge_label.visible, "게이지가 비어 있으면 숨김")
 	h.update_gauge(0.2, 0.0, false)
@@ -1143,3 +1145,59 @@ func test_scarf() -> void:
 		check(s.near == held, "자리를 옮긴 것은 바람으로 치지 않음")
 		check(is_equal_approx(s.near.length(), 1.0) and is_equal_approx(s.far.length(), 1.0), "띠 길이가 변하지 않음")
 		s.queue_free()
+
+
+## 시험판 주행 효과: 자국·먼지는 드리프트할 때만 생겼다가 사라지고, 바람 줄은 최고 속도보다 빠를 때만
+func test_drive_fx() -> void:
+	var r := _new_race(0, -1)
+	check(r.fx == null, "원래 게임에는 주행 효과 없음")
+	r.queue_free()
+
+	var kinds := Look.TYPES.size()
+	check(DriveFx.REAR_WHEELS.size() == kinds, "차 종류마다 뒷바퀴 자리")
+	check(DriveFx.DUST.size() == Land.THEMES.size() and DriveFx.WIND.size() == Land.THEMES.size(), "테마마다 먼지·바람 색")
+	var cam := Camera3D.new()
+	root.add_child(cam)
+	var k := Kart.new()
+	k.speed = Kart.TOP
+	var f := DriveFx.new()
+	root.add_child(f)
+	f.setup(cam, 0)
+	var at := Transform3D.IDENTITY
+	var dt := 1.0 / 30.0
+	var go := func(seconds: float) -> void:
+		for i in roundi(seconds / dt):
+			at.origin.z -= k.speed * dt
+			f.update(dt, k, at, 0.0, false)
+
+	go.call(1.0)
+	check(f._mark_ring.alive() == 0 and f._puff_ring.alive() == 0 and not f.marks.visible and not f.puffs.visible, "그냥 달리면 자국·먼지 없음")
+	check(f.wind == 0.0 and not f.streaks.visible, "보통 최고 속도에서는 바람 줄 없음")
+
+	k.drifting = true
+	k.drift_dir = 1.0
+	k.drift_time = 0.5
+	go.call(1.0)
+	var made := f._mark_ring.alive()
+	check(made >= 40 and f.marks.visible, "드리프트하면 두 줄 자국(%d)" % made)
+	check(f._puff_ring.alive() >= 20 and f.puffs.visible, "드리프트하면 먼지(%d)" % f._puff_ring.alive())
+	at.origin.z -= 200.0
+	f.update(dt, k, at, 0.0, false)
+	check(f._mark_ring.alive() == made, "자리를 옮기면 긴 자국을 긋지 않음")
+	go.call(20.0)
+	check(f._mark_ring.alive() <= DriveFx.MARKS and f._puff_ring.alive() <= DriveFx.PUFFS, "오래 드리프트해도 정한 수를 넘지 않음")
+
+	k.drifting = false
+	go.call(DriveFx.PUFF_LIFE + 0.2)
+	check(f._puff_ring.alive() == 0 and not f.puffs.visible and f.marks.visible, "드리프트를 멈추면 먼지가 먼저 사라짐")
+	go.call(DriveFx.MARK_LIFE)
+	check(f._mark_ring.alive() == 0 and not f.marks.visible, "자국도 몇 초 뒤 사라짐")
+
+	k.speed = Kart.TOP * Kart.SUPER_MUL
+	go.call(1.0)
+	check(f.wind > 0.8 and f.streaks.visible and f.streaks.get_parent() == cam, "부스트하면 바람 줄(%.2f)" % f.wind)
+	k.speed = Kart.TOP
+	go.call(2.0)
+	check(f.wind == 0.0 and not f.streaks.visible, "부스트가 끝나면 바람 줄도 사라짐")
+	f.queue_free()
+	cam.queue_free()
