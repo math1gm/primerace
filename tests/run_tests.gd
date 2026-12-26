@@ -1303,6 +1303,7 @@ func test_driver() -> void:
 		var d := car.get_node("Driver") as Driver
 		var body := car.find_child("character", true, false) as Node3D
 		var rest := body.transform
+		var scarf := car.get_node("Scarf") as Scarf
 		var run := func(seconds: float, steer: float, drift: float) -> void:
 			for i in roundi(seconds * 60.0):
 				d.drive(1.0 / 60.0, steer, Kart.TOP, drift, 0.0)
@@ -1313,6 +1314,7 @@ func test_driver() -> void:
 		check(right < -0.2 and d.lean.y < -0.2, "오른쪽 커브에서는 오른쪽으로 기울고 그쪽을 봄 (%.2f)" % right)
 		run.call(1.0, 1.0, 1.0)
 		check(d.lean.z < right - 0.08, "드리프트에서는 더 기울임")
+		check(not scarf.tilt.is_equal_approx(Transform3D.IDENTITY) and scarf.transform.is_equal_approx(Transform3D.IDENTITY), "목도리는 고리와 뿌리만 따라가고 띠는 차 기준 그대로")
 		run.call(1.5, -1.0, 0.0)
 		check(d.lean.z > 0.2, "왼쪽 커브에서는 왼쪽으로")
 		run.call(1.5, 0.0, 0.0)
@@ -1326,7 +1328,7 @@ func test_driver() -> void:
 		check(most > 0.4 and side > 0.1 and d.lean.x < -0.05, "부딪히면 움츠리고 반대쪽·앞으로 휘청")
 		for i in 120:
 			d.drive(1.0 / 60.0, 0.0, Kart.TOP * 0.7, 0.0, 0.0)
-		check(body.transform.is_equal_approx(rest) and (car.get_node("Scarf") as Node3D).transform.is_equal_approx(Transform3D.IDENTITY), "곧 제자리로 돌아옴(목도리도)")
+		check(body.transform.is_equal_approx(rest) and scarf.tilt.is_equal_approx(Transform3D.IDENTITY), "곧 제자리로 돌아옴(목도리도)")
 		# 느린 기기(초당 5번)에서도 각도가 정한 범위를 넘지 않음
 		var wild := false
 		for i in 60:
@@ -1348,3 +1350,11 @@ func test_driver() -> void:
 	check(o.lean.length() < 0.02, "멈추면 바로 앉음")
 	other.free()
 	Real.on = was_on
+
+	# 시험판 바닥: 큰 사각형 하나면 깊이가 어긋나 도로가 잔디에 덮이므로 코스 둘레를 잘게 나눈다
+	var lines := TrackView.ground_lines(-130.0, 470.0, 4000.0)
+	var ok := lines[0] <= -4130.0 and lines[-1] >= 4470.0
+	for i in lines.size() - 1:
+		var gap := lines[i + 1] - lines[i]
+		ok = ok and gap > 0.0 and (gap <= TrackView.GROUND_CELL + 0.01 or lines[i + 1] <= -130.0 or lines[i] >= 470.0)
+	check(ok and lines.size() < 40, "바닥 바둑판: 코스 둘레는 잘게, 빈틈 없이 멀리까지 (%d줄)" % lines.size())

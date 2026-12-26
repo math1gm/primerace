@@ -4,6 +4,7 @@ extends Node3D
 ## 고가도로(다리 바닥·기둥·강), 산 터널(지붕·입구·산), 갈래길(가운데 섬)도 여기서 만든다.
 
 const CHUNK := 50
+const GROUND_CELL := 60.0   # 시험판 바닥 한 칸(m)
 const CURB_W := 1.2
 const WALL_H := 1.0
 const RAIL_H := 1.2          # 다리 난간
@@ -68,8 +69,36 @@ func _build_ground() -> void:
 	var c := track.pts[track.count() / 2]
 	c.y = 0.0
 	var e := 4000.0
-	MeshKit.quad(st, c + Vector3(-e, -0.08, -e), c + Vector3(e, -0.08, -e), c + Vector3(e, -0.08, e), c + Vector3(-e, -0.08, e), Pal.GROUND_FAR)
+	if Real.on:
+		# 8km짜리 사각형 하나로 깔면 깊이 계산이 어긋나 8cm 위의 도로가 잔디에 덮이는 순간이 있다.
+		# 코스 둘레는 잘게, 멀어질수록 크게 나눈 바둑판으로 깐다.
+		var box := AABB(track.pts[0], Vector3.ZERO)
+		for p in track.pts:
+			box = box.expand(p)
+		var xs := ground_lines(box.position.x, box.end.x, e)
+		var zs := ground_lines(box.position.z, box.end.z, e)
+		for i in xs.size() - 1:
+			for j in zs.size() - 1:
+				MeshKit.quad(st, Vector3(xs[i], -0.08, zs[j]), Vector3(xs[i + 1], -0.08, zs[j]), Vector3(xs[i + 1], -0.08, zs[j + 1]), Vector3(xs[i], -0.08, zs[j + 1]), Pal.GROUND_FAR)
+	else:
+		MeshKit.quad(st, c + Vector3(-e, -0.08, -e), c + Vector3(e, -0.08, -e), c + Vector3(e, -0.08, e), c + Vector3(-e, -0.08, e), Pal.GROUND_FAR)
 	_add(MeshKit.finish(st), "Ground")
+
+
+## 바닥 바둑판의 금: from~to는 GROUND_CELL 간격, 그 바깥은 두 배씩 넓어지며 far까지
+static func ground_lines(from: float, to: float, far: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var cells := maxi(1, ceili((to - from) / GROUND_CELL))
+	for i in cells + 1:
+		out.append(from + i * GROUND_CELL)
+	var gap := GROUND_CELL
+	var reach := 0.0
+	while reach < far:
+		reach += gap
+		gap *= 2.0
+		out.insert(0, from - reach)
+		out.append(from + cells * GROUND_CELL + reach)
+	return out
 
 
 func _build_road() -> void:

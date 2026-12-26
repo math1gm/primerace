@@ -29,6 +29,7 @@ uniform vec3 tint : source_color;
 uniform vec3 near_dir;
 uniform vec3 far_dir;
 uniform vec3 root;
+uniform mat4 tilt;
 uniform float phase;
 uniform float wave;
 uniform float len;
@@ -61,6 +62,10 @@ void vertex() {
 		across = normalize(across - dir * dot(across, dir));
 		VERTEX = p + across * UV.x * wide * mix(0.62, 1.0, smoothstep(0.0, 0.3, UV.y));
 		NORMAL = normalize(cross(dir, across));
+	} else {
+		// 목에 두른 고리는 운전자 몸을 따라 기운다
+		VERTEX = (tilt * vec4(VERTEX, 1.0)).xyz;
+		NORMAL = normalize(mat3(tilt) * NORMAL);
 	}
 }
 
@@ -89,6 +94,8 @@ var mat: ShaderMaterial
 var near := Vector3.ZERO    # 띠 뿌리가 느끼는 바람(월드 방향)
 var far := Vector3.ZERO     # 띠 끝이 느끼는 바람(늦게 따라간다)
 var wind := 0.0             # 0 = 멈춤, 1 = 다 펴짐
+var root := Vector3.ZERO    # 띠가 매달린 자리(차 기준, 몸이 바로 있을 때)
+var tilt := Transform3D.IDENTITY   # 운전자 몸이 기운 만큼
 var _phase := 0.0
 var _was := Vector3.ZERO
 var _known := false
@@ -107,15 +114,24 @@ static func make(look: Look) -> Scarf:
 	s.mat = ShaderMaterial.new()
 	s.mat.shader = _shader
 	s.mat.set_shader_parameter("tint", Color("#" + COLORS[look.body]))
-	s.mat.set_shader_parameter("root", (fit["at"] as Vector3) + Vector3(0, -0.52 * r, 0.80 * r))
+	s.root = (fit["at"] as Vector3) + Vector3(0, -0.52 * r, 0.80 * r)
 	s.mat.set_shader_parameter("wide", 0.21 * r)
 	s.mat.set_shader_parameter("deck", fit["deck"])
 	s.mat.set_shader_parameter("rear", fit["rear"])
 	s.material_override = s.mat
 	s._phase = look.body * 1.7 + look.helmet * 0.9   # 차마다 다르게 물결치게
+	s.follow(Transform3D.IDENTITY)
 	s.set_long(false)
 	s._send(Basis.IDENTITY, HANG, HANG)
 	return s
+
+
+## 운전자가 기울면 고리와 띠 뿌리만 따라간다.
+## 띠까지 통째로 돌리면 '차 윗면 아래로 내려가지 않기'도 함께 기울어 띠가 차를 뚫거나 옆으로 뻗는다.
+func follow(t: Transform3D) -> void:
+	tilt = t
+	mat.set_shader_parameter("tilt", t)
+	mat.set_shader_parameter("root", t * root)
 
 
 ## 내 차 목도리는 길고 그림자도 진다. 다른 차는 짧고 가까이 있을 때만 그린다.
