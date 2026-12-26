@@ -116,6 +116,7 @@ func build() -> Node3D:
 		_paint(d, t)
 	if Real.on:
 		root.add_child(Scarf.make(self))
+		root.add_child(Driver.make(root, kind))
 	return root
 
 

@@ -60,6 +60,7 @@ var paused := false
 var autopilot := -2      # 테스트용: -2 끔, -1 정답 코스, 0~3 그 코스로 자동 주행
 var bots: Array[Dictionary] = []
 var bot_nodes: Array[Node3D] = []
+var bot_drivers: Array[Driver] = []   # 원래 게임에서는 모두 null
 var my_shadow: CarShadow
 var bot_shadows: Array[CarShadow] = []
 var frame_times := PackedFloat32Array()
@@ -245,6 +246,7 @@ func _spawn_bots(n: int) -> void:
 		holder.add_child(Avatar.make_kart(i))
 		world.add_child(holder)
 		bot_nodes.append(holder)
+		bot_drivers.append(holder.find_child("Driver", true, false) as Driver)
 		var sh := CarShadow.make(Look.for_bot(i))
 		world.add_child(sh)
 		bot_shadows.append(sh)
@@ -260,6 +262,7 @@ func _place_bot(i: int, dt: float = 0.0) -> void:
 		r = bumpy(s + i * 3.7, float(b.get("speed", 0.0)))
 	bot_nodes[i].position.y += r.x
 	bot_nodes[i].rotation = Vector3(r.y, track.yaw_at(s) + float(b["turn"]), r.z)
+	_ride(bot_drivers[i], bot_nodes[i], dt, float(b["speed"]))
 	bot_shadows[i].follow(bot_nodes[i].global_transform, track, s, float(b["d"]), dt)
 
 
@@ -421,6 +424,8 @@ func step(dt: float) -> void:
 	rough = bumpy(odo, kart.speed) if kart.in_dungeon else rough.lerp(Vector3.ZERO, clampf(dt * 8.0, 0.0, 1.0))
 	var slide := wrapf(kart.move_yaw - kart.yaw, -PI, PI) * 0.6 if kart.drifting else 0.0
 	avatar.animate(dt, kart.steer, kart.speed, slide, rough)
+	if avatar.driver != null:
+		avatar.driver.drive(dt, kart.steer, kart.speed, kart.drift_dir if kart.drifting else 0.0, rough.x)
 	if fx != null:
 		var at := float(proj["s"])
 		fx.update(dt, kart, avatar.transform, slide, track.in_tunnel(at) or track.in_fork_tunnel(at))
@@ -479,6 +484,8 @@ func _track_rules() -> void:
 		var base := track.point_at(s)
 		kart.pos = base + Track.right_of(track.dir_at(s)) * fix.x
 		kart.hit_wall(track.yaw_at(s))
+		if kart.events.has("wall"):
+			_jolt(Track.right_of(track.dir_at(s)) * signf(fix.x - d), 0.55)
 	kart.pos.y = track.height(s)  # 고가도로 오르내리기
 	# 판정(터널 입구 통과)
 	for i in track.sections.size():
@@ -600,6 +607,19 @@ func _bots_step(dt: float, go: bool) -> void:
 		_bump_from(bot_nodes[i].position)
 
 
+## 시험판: 가까이 있는 다른 차 운전자도 커브에서 몸을 기울인다(화질 낮음이면 내 운전자만)
+func _ride(who: Driver, car: Node3D, dt: float, speed: float) -> void:
+	if who == null or Real.low or car.position.distance_squared_to(kart.pos) > Driver.SEEN * Driver.SEEN:
+		return
+	who.ride(dt, car.rotation.y, speed)
+
+
+## 시험판: 부딪히면 내 운전자가 움찔한다. push는 차가 밀려난 방향(월드)
+func _jolt(push: Vector3, power: float) -> void:
+	if avatar.driver != null:
+		avatar.driver.jolt(push.normalized().dot(Vector3.RIGHT.rotated(Vector3.UP, kart.yaw)), power)
+
+
 ## 봇이 옆으로 움직이는 속도: 앞으로 가는 속도에 맞춘다(출발 전에는 0)
 static func bot_side_speed(forward: float) -> float:
 	return minf(BOT_SIDE_TOP, forward * BOT_SIDE_RATE)
@@ -615,6 +635,7 @@ func _bump_from(bp: Vector3) -> void:
 			kart.pos += push
 		else:
 			kart.bump(push, 0.7)
+			_jolt(push, 1.0)
 
 
 # ---------- 함께 달리기 ----------
@@ -719,6 +740,7 @@ func _place_remote(r: Dictionary, dt: float) -> void:
 		bump = bumpy(s + int(r["slot"]) * 3.7, float(r["v"]))
 	if av.body != null:
 		av.animate(dt, 0.0, float(r["v"]), 0.0, bump)
+		_ride(av.driver, av, dt, float(r["v"]))
 		(r["shadow"] as CarShadow).follow(av.body.global_transform, track, s, d, dt)
 	if state != "count":
 		_bump_from(av.position)

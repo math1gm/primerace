@@ -10,6 +10,7 @@ var wheels: Array[Node3D] = []
 var front_wheels: Array[Node3D] = []
 var _spin := 0.0
 var scarf: Scarf = null   # 시험판에서만
+var driver: Driver = null # 시험판에서만
 
 
 ## 성능 확인용 다른 차(번호마다 다른 종류·색)
@@ -33,6 +34,7 @@ func set_look(l: Look) -> void:
 	body.add_child(model)
 	_find_wheels(model)
 	scarf = model.get_node_or_null("Scarf") as Scarf
+	driver = model.get_node_or_null("Driver") as Driver
 
 
 func _find_wheels(n: Node) -> void:

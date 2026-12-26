@@ -47,6 +47,7 @@ func _run() -> void:
 	test_scarf()
 	test_drive_fx()
 	test_finish_show()
+	test_driver()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1288,3 +1289,62 @@ func test_finish_show() -> void:
 	var face := (Real.big_font() as FontVariation).base_font
 	for ch in texts + "0123456789대" + "".join(RealTitle.TITLE_LINES):
 		check(face.has_char(ch.unicode_at(0)), "큰 글꼴에 있는 글자 '%s'" % ch)
+
+
+## 시험판 운전자 몸짓: 도는 쪽으로 기울고, 부딪히면 움찔했다가 제자리로 돌아온다
+func test_driver() -> void:
+	var plain := Look.make(0, 0, 0).build()
+	check(plain.get_node_or_null("Driver") == null, "원래 게임 운전자는 움직이지 않음")
+	plain.free()
+	var was_on := Real.on
+	Real.on = true
+	for k in Look.TYPES.size():
+		var car := Look.make(k, 0, 0).build()
+		var d := car.get_node("Driver") as Driver
+		var body := car.find_child("character", true, false) as Node3D
+		var rest := body.transform
+		var run := func(seconds: float, steer: float, drift: float) -> void:
+			for i in roundi(seconds * 60.0):
+				d.drive(1.0 / 60.0, steer, Kart.TOP, drift, 0.0)
+		run.call(3.0, 0.0, 0.0)
+		check(body.transform.is_equal_approx(rest), "차 %d: 똑바로 달리면 원래 자리" % k)
+		run.call(1.0, 1.0, 0.0)
+		var right := d.lean.z
+		check(right < -0.2 and d.lean.y < -0.2, "오른쪽 커브에서는 오른쪽으로 기울고 그쪽을 봄 (%.2f)" % right)
+		run.call(1.0, 1.0, 1.0)
+		check(d.lean.z < right - 0.08, "드리프트에서는 더 기울임")
+		run.call(1.5, -1.0, 0.0)
+		check(d.lean.z > 0.2, "왼쪽 커브에서는 왼쪽으로")
+		run.call(1.5, 0.0, 0.0)
+		d.jolt(1.0, 1.0)
+		var most := 0.0
+		var side := 0.0
+		for i in 12:
+			d.drive(1.0 / 60.0, 0.0, Kart.TOP * 0.7, 0.0, 0.0)
+			most = maxf(most, d.duck)
+			side = maxf(side, d.lean.z)
+		check(most > 0.4 and side > 0.1 and d.lean.x < -0.05, "부딪히면 움츠리고 반대쪽·앞으로 휘청")
+		for i in 120:
+			d.drive(1.0 / 60.0, 0.0, Kart.TOP * 0.7, 0.0, 0.0)
+		check(body.transform.is_equal_approx(rest) and (car.get_node("Scarf") as Node3D).transform.is_equal_approx(Transform3D.IDENTITY), "곧 제자리로 돌아옴(목도리도)")
+		# 느린 기기(초당 5번)에서도 각도가 정한 범위를 넘지 않음
+		var wild := false
+		for i in 60:
+			d.jolt(1.0 if i % 2 == 0 else -1.0, 1.0)
+			d.drive(0.2, 1.0 if i % 3 == 0 else -1.0, Kart.TOP * (i % 2), 1.0, 0.1 * (i % 2))
+			wild = wild or d.lean.abs()[d.lean.abs().max_axis_index()] > Driver.TILT_MAX + 0.001 or not body.transform.is_finite()
+		check(not wild, "느린 기기에서도 몸이 튀지 않음")
+		car.free()
+
+	var other := Look.make(0, 0, 0).build()
+	var o := other.get_node("Driver") as Driver
+	var yaw := 0.0
+	for i in 60:
+		yaw -= 0.5 / 60.0  # 오른쪽으로 도는 커브
+		o.ride(1.0 / 60.0, yaw, Kart.TOP)
+	check(o.lean.z < -0.1, "다른 차 운전자도 커브 안쪽으로 기울임 (%.2f)" % o.lean.z)
+	for i in 90:
+		o.ride(1.0 / 60.0, yaw, 0.0)
+	check(o.lean.length() < 0.02, "멈추면 바로 앉음")
+	other.free()
+	Real.on = was_on
