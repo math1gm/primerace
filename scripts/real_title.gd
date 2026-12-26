@@ -17,6 +17,8 @@ var art: Control             # 제목과 어두운 바탕(3D와 같은 높은 �
 var curtain: ColorRect
 var quality_btn: Button
 var quality_changed := Callable()
+var light_btn: Button
+var light_changed := Callable()
 var loop_to := 0.0
 var _title: Array[Label] = []
 var _shade: Array[TextureRect] = []
@@ -65,6 +67,10 @@ func setup(_problem_count: int, errors: Array[String], online_ok: bool = false) 
 		if quality_changed.is_valid():
 			quality_changed.call())
 	_quality_text()
+	light_btn = _button("빛: 노을" if Real.dusk else "빛: 낮", Rect2(456, 304, 76, 44), Pal.PANEL, Pal.TEXT, func() -> void:
+		Real.dusk = not Real.dusk
+		if light_changed.is_valid():
+			light_changed.call())
 	var tag := Ui.label("디자인 시험판", Pal.TEXT)
 	add_child(tag)
 	tag.position = Vector2(632 - tag.get_minimum_size().x, 8)

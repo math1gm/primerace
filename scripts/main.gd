@@ -114,6 +114,7 @@ func show_title() -> void:
 	_swap(t)
 	if t is RealTitle:
 		(t as RealTitle).quality_changed = _center
+		(t as RealTitle).light_changed = show_title  # 해 방향과 빛줄기까지 새로 만든다
 		_run_title_demo(t as RealTitle)
 
 

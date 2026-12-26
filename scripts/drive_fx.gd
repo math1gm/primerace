@@ -252,6 +252,8 @@ func update(dt: float, kart: Kart, car: Transform3D, slide: float, dark: bool) -
 	_mark_mat.set_shader_parameter("now", fposmod(_now, CLOCK))
 	_puff_mat.set_shader_parameter("now", fposmod(_now, CLOCK))
 	var c := DUST[Land.now] * (0.32 if dark else 1.0)
+	if Real.dusk:
+		c *= Color(0.92, 0.74, 0.76)  # 빛을 계산하지 않는 먼지도 노을빛에 맞춘다
 	_puff_mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
 
 

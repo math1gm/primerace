@@ -100,7 +100,7 @@ func _build_world() -> void:
 	e.ambient_light_energy = 0.4
 	e.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	if Real.on:
-		Real.light(sun, e)
+		Real.light(sun, e, false)
 	env.environment = e
 	world.add_child(env)
 	# 바닥 원판(팔레트 색 두 겹)

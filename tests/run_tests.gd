@@ -48,6 +48,7 @@ func _run() -> void:
 	test_drive_fx()
 	test_finish_show()
 	test_driver()
+	test_dusk()
 	print("%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
 
@@ -1060,9 +1061,9 @@ func test_trial_title() -> void:
 			for o in boxes:
 				check(not o.intersects(at), "버튼이 겹치지 않음: %s" % b.text)
 			boxes.append(at)
-			if b != t.sound_btn and b != t.quality_btn:
+			if b != t.sound_btn and b != t.quality_btn and b != t.light_btn:
 				b.pressed.emit()
-	check(boxes.size() == 6, "버튼 6개")
+	check(boxes.size() == 7, "버튼 7개")
 	check(got == ["online", "start 0", "start 29", "garage"], "버튼 동작 %s" % [got])
 
 	t.start_demo(problems.items, Look.make(0, 0, 0), Land.FOREST)
@@ -1358,3 +1359,61 @@ func test_driver() -> void:
 		var gap := lines[i + 1] - lines[i]
 		ok = ok and gap > 0.0 and (gap <= TrackView.GROUND_CELL + 0.01 or lines[i + 1] <= -130.0 or lines[i] >= 470.0)
 	check(ok and lines.size() < 40, "바닥 바둑판: 코스 둘레는 잘게, 빈틈 없이 멀리까지 (%d줄)" % lines.size())
+
+
+## 시험판 노을: 하늘 그림의 해·햇빛·그림자 방향이 맞고, 갈림길에서 해가 표지판 뒤에 오지 않으며, 보기 색이 살아 있다
+func test_dusk() -> void:
+	var was_on := Real.on
+	var was_dusk := Real.dusk
+	Real.on = false
+	Real.dusk = true
+	check(Real.sun_rotation() == ShadowKit.SUN_ROTATION and Real.ray_lean() == ShadowKit.sun_lean(), "원래 게임은 해 방향이 그대로")
+	Real.on = true
+	Real.dusk = false
+	check(Real.sun_rotation() == ShadowKit.SUN_ROTATION and Real.ray_lean() == ShadowKit.sun_lean(), "낮을 고르면 해 방향이 그대로")
+	Real.dusk = true
+	var to_sun := Basis.from_euler(Real.sun_rotation()) * Vector3(0, 0, 1)
+	check(to_sun.y > 0.2 and to_sun.y < 0.35, "해가 낮게 떠서 그림자가 김")
+	check(Real.ray_lean().normalized().dot(Vector2(-to_sun.x, -to_sun.z).normalized()) > 0.99, "빛줄기는 해 반대쪽으로 기움")
+
+	# 하늘 그림에서 가장 밝은 곳 = 햇빛이 오는 쪽
+	var img := (Real.tex("sky_dusk.webp") as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	img.resize(512, 256, Image.INTERPOLATE_BILINEAR)
+	var best := -1.0
+	var spot := Vector2.ZERO
+	for y in 128:
+		for x in 512:
+			var c := img.get_pixel(x, y)
+			if c.r + c.g + c.b > best:
+				best = c.r + c.g + c.b
+				spot = Vector2((x + 0.5) / 512.0, (y + 0.5) / 256.0)
+	var az := spot.x * TAU
+	var el := (0.5 - spot.y) * PI
+	var drawn := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	check(rad_to_deg(drawn.angle_to(to_sun)) < 3.0, "하늘 그림의 해와 햇빛 방향이 같음(차이 %.1f°)" % rad_to_deg(drawn.angle_to(to_sun)))
+
+	for c in Track.COURSES.size():
+		var t := Track.build(problems.items, Kart.TOP, c)
+		var near := 180.0
+		for sec in t.sections:
+			var d := t.dir_at(float(sec["fork"]))
+			near = minf(near, rad_to_deg(absf(Vector2(d.x, d.z).angle_to(Vector2(to_sun.x, to_sun.z)))))
+		check(near > 45.0, "%s: 갈림길에서 해가 표지판 옆으로 비켜 있음(%.0f°)" % [Track.COURSES[c]["name"], near])
+
+	for lane in Track.LANES:
+		var k := roundi(Real.paint(Pal.LANES[lane]).a * 16.0)
+		check(k == Real.SIGN, "보기 %s 색은 스스로 빛나는 재질" % Pal.LANE_LETTERS[lane])
+	var sun := DirectionalLight3D.new()
+	var e := Environment.new()
+	Real.light(sun, e)
+	var warm := sun.light_color.r - sun.light_color.b
+	var glow: float = Real.surface().get_shader_parameter("sign_glow")
+	check(sun.rotation.is_equal_approx(Real.sun_rotation()) and warm > 0.4, "노을 햇빛은 주황")
+	check(e.ambient_light_color.b > e.ambient_light_color.g and e.ambient_light_color.r > e.ambient_light_color.g, "그늘은 보라")
+	Real.light(sun, e, false)
+	check(sun.light_color.r - sun.light_color.b < 0.4 and float(Real.surface().get_shader_parameter("sign_glow")) < glow, "낮 빛으로 되돌아감")
+	sun.free()
+	Real.on = was_on
+	Real.dusk = was_dusk

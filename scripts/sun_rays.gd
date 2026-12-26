@@ -81,7 +81,7 @@ func add_grove(gaps: PackedVector3Array, along: PackedVector3Array, tops: Packed
 		return
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lean := ShadowKit.sun_lean()
+	var lean := Real.ray_lean()
 	for i in gaps.size():
 		for k in PER_GAP:
 			var fan := float(k) - (PER_GAP - 1) * 0.5 + rng.randf_range(-0.25, 0.25)

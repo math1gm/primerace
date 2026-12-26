@@ -12,8 +12,13 @@ const LOW_LINES := 432       # 화질 '낮음'일 때
 const TREE_SEEN := 420.0
 const TUFT_SEEN := 65.0
 const SHADOW_FAR := 90.0
+## 노을 해: 높이 16°, 출발 방향의 왼쪽 55°. 갈림길은 모두 출발 방향을 보므로 해가 보기 표지판 뒤에 오지 않는다.
+## 하늘 그림(tools/real_art.py의 DUSK_SUN)과 같은 방향이어야 한다.
+const DUSK_SUN := Vector2(-16.0, -125.0)
+const SIGN_GLOW := 1.15       # 노을에서 보기 표지판이 스스로 내는 빛(낮에는 절반)
+const RAY_LEAN := 1.5        # 노을 빛줄기가 눕는 정도(높이 1m당). 실제 각도로 눕히면 도로를 가로질러 앞을 가린다
 
-enum { PAINT, ASPHALT, GRASS, CONCRETE, WATER, SAND, GLOW, SNOW, GLASS, MATTE }
+enum { PAINT, ASPHALT, GRASS, CONCRETE, WATER, SAND, GLOW, SNOW, GLASS, MATTE, SIGN }
 
 ## 테마별 땅 재질(LOOKS보다 먼저 본다)
 const LAND_LOOKS := [
@@ -29,7 +34,7 @@ const LOOKS := {
 	"1ebc73": [GRASS, "ffffff"], "239063": [GRASS, "ffffff"], "165a4c": [GRASS, "c8d0c0"],
 	"c7dcd0": [CONCRETE, "aeaca5"], "9babb2": [CONCRETE, "8f8d87"], "ffffff": [PAINT, "c9c7c0"],
 	"484a77": [CONCRETE, "6f6d69"], "323353": [CONCRETE, "4c4b49"], "3e3546": [CONCRETE, "3b3a3c"], "2e222f": [CONCRETE, "242326"],
-	"e83b3b": [PAINT, "b3231f"], "4d65b4": [PAINT, "2f4f9e"], "f79617": [PAINT, "ec9f2a"], "905ea9": [PAINT, "74459a"],
+	"e83b3b": [SIGN, "c81c26"], "4d65b4": [SIGN, "1f68cc"], "f79617": [SIGN, "e28e1e"], "905ea9": [SIGN, "8c4aa8"],
 	"f9c22b": [PAINT, "e0a81c"], "fbff86": [GLOW, "fff3b0"], "0eaf9b": [GLOW, "bfe8dc"],
 	"4d9be6": [WATER, "2c4a50"], "e6904e": [SAND, "b59a72"], "cd683d": [SAND, "8a6238"], "9e4539": [SAND, "6d4a2c"], "7a3045": [SAND, "4e3524"],
 }
@@ -41,6 +46,7 @@ uniform sampler2D asphalt : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D asphalt_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grass : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float sign_glow = 0.0;
 varying vec3 wp;
 varying flat vec4 look;
 
@@ -111,6 +117,13 @@ void fragment() {
 		float worn = smoothstep(0.30, 0.42, texture(asphalt, uv * 0.42).r + 0.35 * (broad - 1.0));
 		col = mix(col, col * 0.62, worn);
 		ROUGHNESS = 0.55;
+		if (kind == 10) {
+			// 보기 A~D의 색: 스스로 조금 빛나게 해서 그늘이나 노을빛에서도 빨강·파랑·주황·보라가 서로 구별되게
+			vec3 own = to_linear(look.rgb);
+			EMISSION = own * sign_glow;
+			col *= 1.0 - 0.7 * min(sign_glow, 1.0);
+			SPECULAR = mix(SPECULAR, 0.05, min(sign_glow, 1.0));
+		}
 	}
 	NORMAL = n;
 	ALBEDO = col;
@@ -196,6 +209,7 @@ void fragment() {
 const RAY_CODE := "
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform, fog_disabled;
+uniform vec3 tint = vec3(1.0, 0.92, 0.74);
 varying float away;
 void vertex() {
 	vec3 side = normalize(cross(NORMAL, CAMERA_POSITION_WORLD - VERTEX));
@@ -206,13 +220,14 @@ void fragment() {
 	float k = 1.0 - smoothstep(0.0, 1.0, abs(UV.x));
 	k *= smoothstep(0.0, 0.2, UV.y) * (1.0 - smoothstep(0.45, 1.0, UV.y));
 	k *= smoothstep(8.0, 26.0, away) * (1.0 - smoothstep(110.0, 200.0, away));
-	ALBEDO = vec3(1.0, 0.92, 0.74);
+	ALBEDO = tint;
 	ALPHA = k * 0.11;
 }
 "
 
 static var on := OS.has_feature("trial") or OS.get_cmdline_user_args().has("--trial")
 static var low := false             # 화질 낮음(느린 기기용)
+static var dusk := true             # 노을(false면 낮). 이 기기에서 보이는 빛만 바꾼다
 static var stage3d: SubViewport     # Main이 만든 높은 해상도 화면
 static var _big_font: FontVariation
 static var _mats: Dictionary = {}
@@ -286,7 +301,7 @@ static func dungeon(map: Texture2D, kit: String) -> ShaderMaterial:
 
 
 static func ray() -> ShaderMaterial:
-	return _shader("ray", RAY_CODE, {})
+	return _shader("ray dusk", RAY_CODE, {"tint": Vector3(1.0, 0.70, 0.40)}) if dusk else _shader("ray", RAY_CODE, {})
 
 
 static func bark() -> StandardMaterial3D:
@@ -340,8 +355,21 @@ static func prop(m: StandardMaterial3D) -> StandardMaterial3D:
 	return f
 
 
-## 해·하늘·안개
-static func light(sun: DirectionalLight3D, e: Environment) -> void:
+## 햇빛이 오는 방향(DirectionalLight3D의 회전)
+static func sun_rotation() -> Vector3:
+	return Vector3(deg_to_rad(DUSK_SUN.x), deg_to_rad(DUSK_SUN.y), 0.0) if on and dusk else ShadowKit.SUN_ROTATION
+
+
+## 빛줄기가 기우는 쪽과 정도(높이 1m당 x, z)
+static func ray_lean() -> Vector2:
+	if not (on and dusk):
+		return ShadowKit.sun_lean()
+	var dir := Basis.from_euler(sun_rotation()) * Vector3(0, 0, -1)
+	return Vector2(dir.x, dir.z).normalized() * RAY_LEAN
+
+
+## 해·하늘·안개. evening: 노을로 할지(차고는 차 색을 그대로 보여 주려고 늘 낮이다)
+static func light(sun: DirectionalLight3D, e: Environment, evening: bool = dusk) -> void:
 	sun.light_color = Color(1.0, 0.94, 0.84)
 	sun.light_energy = 1.6
 	sun.shadow_enabled = true
@@ -388,6 +416,26 @@ static func light(sun: DirectionalLight3D, e: Environment) -> void:
 		Land.CITY:
 			e.fog_light_color = Color(0.72, 0.76, 0.80)
 			e.fog_density = 0.0024
+	surface().set_shader_parameter("sign_glow", SIGN_GLOW if evening else SIGN_GLOW * 0.5)
+	if evening:
+		_evening(sun, e, mat)
+
+
+## 노을: 낮은 주황빛 해와 긴 그림자. 그늘은 보라색 주변빛으로 채워 도로와 표지판이 읽히게 한다.
+static func _evening(sun: DirectionalLight3D, e: Environment, sky: PanoramaSkyMaterial) -> void:
+	sky.panorama = tex("sky_dusk.webp")
+	sky.energy_multiplier = 1.2
+	sun.rotation = sun_rotation()
+	sun.light_color = Color(1.0, 0.70, 0.44)
+	sun.light_energy *= 1.35
+	sun.shadow_bias = 0.2       # 해가 낮으면 바닥에 줄무늬가 생기기 쉽다
+	sun.shadow_normal_bias = 5.0
+	e.ambient_light_color = Color(0.64, 0.56, 0.86)
+	e.ambient_light_sky_contribution = 0.25
+	e.ambient_light_energy *= 2.3
+	e.fog_light_color = Color(0.86, 0.60, 0.52)
+	e.fog_sun_scatter = 0.05
+	e.fog_density *= 0.7
 
 
 ## 큰 글자(첫 화면 제목·결승 순위). 달리는 느낌으로 조금 기울인다. 글꼴에는 쓰는 글자만 들어 있다.

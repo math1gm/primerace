@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw, ImageFilter
 OUT = Path(__file__).resolve().parent.parent / "assets" / "real"
 N = 512
 rng = np.random.default_rng(5)
+DUSK_SUN = (-16.0, -125.0)   # 노을 해의 방향(도). real.gd의 DUSK_SUN과 같아야 한다(tests가 비교)
 
 
 def noise(n, lo, hi, slope=1.0, stretch=(1.0, 1.0)):
@@ -173,6 +174,7 @@ def sky():
     ang = np.degrees(np.arccos(ca))
     glow = (.55 * np.exp(-ang / 5) + .22 * np.exp(-ang / 22))[..., None]
     img = img + glow * np.array([1, .93, .78]) + (ang < 1.2)[..., None] * 1.0
+    ridges = []
     # 먼 산 세 겹(멀수록 하늘색에 가깝게)
     for k, (top, amp, col, cut) in enumerate([(3.4, 1.9, [.62, .70, .78], 60), (2.1, 1.3, [.48, .57, .62], 120), (1.0, .7, [.34, .43, .40], 220)]):
         f = np.fft.rfftfreq(W) * W
@@ -180,11 +182,42 @@ def sky():
         r = np.fft.irfft(np.fft.rfft(rng.normal(size=W)) * a, W)
         r = top + amp * r / r.std()
         mask = np.clip((r[None] - np.degrees(el)[:, None]) / .18, 0, 1)[..., None]
+        ridges.append(mask)
         base = np.array(col) + (horizon - np.array(col)) * np.clip(1 - np.degrees(el)[:, None, None] / 4, 0, 1) * .35
         img = img * (1 - mask) + base * mask
     below = (np.degrees(el) < -.3)[:, None, None]
     img = np.where(below, np.array([.33, .37, .24]), img)
     save("sky.webp", img, 90)
+    dusk_sky(el, dirs, up, c - shade, dens, (dens * fade)[..., None], ridges, below)
+
+
+def dusk_sky(el, dirs, up, relief, dens, cloud, ridges, below):
+    """노을 하늘: 낮 하늘과 같은 구름·산에 해만 낮게(Real.DUSK_SUN과 같은 방향).
+    해 쪽 지평선은 주황, 반대쪽은 옅은 분홍, 머리 위는 푸른 보라.
+    화면의 톤 곡선(FILMIC)이 주황을 누렇게 밀어서 그림은 조금 더 붉게 그린다."""
+    e, y = np.radians(DUSK_SUN)
+    sd = np.array([np.cos(e) * np.sin(y), -np.sin(e), np.cos(e) * np.cos(y)])
+    ang = np.degrees(np.arccos(np.clip((dirs * sd).sum(-1), -1, 1)))
+    flat = np.hypot(dirs[..., 0], dirs[..., 2]) + 1e-6
+    near = (dirs[..., 0] * sd[0] + dirs[..., 2] * sd[2]) / flat / np.hypot(sd[0], sd[2])
+    near = ((near * .5 + .5) ** 2.2)[..., None]      # 1 = 해가 있는 쪽
+
+    def mix(a, b, t):
+        return np.array(a) * (1 - t) + np.array(b) * t
+
+    low = mix([.84, .56, .58], [1.0, .52, .22], near)
+    mid = mix([.58, .44, .62], [.94, .47, .38], near)
+    img = mix(low, mid, 1 - np.exp(-up * 6.0))
+    img = mix(img, [.25, .27, .55], 1 - np.exp(-np.maximum(up - .06, 0) * 2.6))
+    lit = mix([.94, .60, .62], [1.0, .62, .38], near)
+    dark = mix([.42, .37, .52], [.58, .38, .44], near)
+    side = np.clip(.62 + .55 * relief - .25 * (dens - .5), 0, 1)[..., None]
+    img = mix(img, mix(dark, lit, side), cloud * .88)
+    glow = (.62 * np.exp(-ang / 4) + .34 * np.exp(-ang / 20))[..., None]
+    img = img + glow * np.array([1, .58, .24]) + (ang < 1.5)[..., None] * 1.0
+    for mask, far, col in zip(ridges, (.55, .35, .15), ([.50, .40, .52], [.38, .31, .44], [.27, .24, .32])):
+        img = mix(img, mix(col, low, far * (.35 + .65 * near)), mask)
+    save("sky_dusk.webp", np.where(below, np.array([.26, .23, .24]), img), 90)
 
 
 if __name__ == "__main__":
