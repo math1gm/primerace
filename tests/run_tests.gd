@@ -51,6 +51,7 @@ func _run() -> void:
 	test_finish_show()
 	test_driver()
 	test_real_car()
+	test_car_stats()
 	test_dusk()
 	test_slow_device()
 	print("%d checks, %d failures" % [checks, failures])
@@ -1294,6 +1295,56 @@ func test_finish_show() -> void:
 	var face := (Real.big_font() as FontVariation).base_font
 	for ch in texts + "0123456789대" + "".join(RealTitle.TITLE_LINES):
 		check(face.has_char(ch.unicode_at(0)), "큰 글꼴에 있는 글자 '%s'" % ch)
+
+
+## 차 종류별 능력치: 2·3·5점을 나눠 갖고, 어느 차도 정답 판단보다 중요하지 않다
+func test_car_stats() -> void:
+	check(Kart.STATS.size() == Look.TYPES.size(), "차 종류마다 능력치")
+	var tops: Array[float] = []
+	var runs: Array[Kart] = []
+	for k in Kart.STATS.size():
+		var pts: Array = Kart.STATS[k].values()
+		pts.sort()
+		check(pts == [2, 3, 5], "%s: 2·3·5점을 하나씩" % Look.TYPES[k]["name"])
+		check(String(Look.TYPES[k]["note"]).contains("대신"), "장점과 단점을 함께 알림")
+		var c := Kart.new()
+		c.tune(k)
+		c.place(Vector3.ZERO, 0.0)
+		_sim(c, 1.0)
+		runs.append(c)
+		tops.append(c.top)
+	check(tops.max() == Kart.FASTEST and tops[1] == Kart.FASTEST, "포뮬러의 최고 속도가 가장 높음")
+	check(runs[0].speed > runs[1].speed and runs[1].speed > runs[2].speed, "출발 1초 뒤 카트가 가장 빠름")
+	for c in runs:
+		_sim(c, 6.0)
+		check(is_equal_approx(c.speed, c.top), "직선에서는 제 최고 속도까지")
+		c.steer = 1.0
+	check(runs[1].cap() < runs[0].cap() and runs[0].cap() < runs[2].cap(), "커브에서는 스포츠카가 가장 빠르고 포뮬러가 가장 느림")
+	for c in runs:
+		c.steer = 0.0
+		c.in_dungeon = true
+		check(is_equal_approx(c.cap(), Kart.TOP * Kart.DUNGEON_MUL), "오답 던전 속도는 어느 차나 같음")
+	# 가장 빠른 차로도 문제마다 생각시간을 다 갖는다
+	var r := RaceScreen.new()
+	r.setup(problems.items, 5, Sfx.new(), Look.make(1, 0, 0))
+	check(r.kart.top == Kart.FASTEST, "고른 차의 능력치로 달림")
+	for i in r.track.sections.size():
+		var sec := r.track.sections[i]
+		check((float(sec["commit"]) - float(sec["q_start"])) / Kart.FASTEST >= float(problems.items[i]["think"]) - 0.2, "문제 %d 생각시간" % (i + 1))
+	for i in r.bots.size():
+		check(int(r.bots[i]["kind"]) == Look.for_bot(i).kind, "봇도 모습과 능력치가 같음")
+	r.sfx.free()
+	r.free()
+	# 균형: 코스 5종류를 같은 솜씨로 달린 평균 기록
+	var tool: GDScript = load("res://tools/car_balance.gd")
+	var sums := [0.0, 0.0, 0.0]
+	for course in Track.COURSES.size():
+		var t := Track.build(problems.items, Kart.FASTEST, course)
+		for k in 3:
+			for p in [0, 2]:
+				sums[k] += float(tool.call("race", t, tool.call("car", k), (tool.get_script_constant_map()["PILOTS"] as Array)[p])["time"]) / 10.0
+	print("차별 평균 기록: 카트 %.1f, 포뮬러 %.1f, 스포츠카 %.1f초" % sums)
+	check(float(sums.max()) - float(sums.min()) < 3.0, "세 차의 평균 기록 차이가 오답 손해의 절반보다 작음")
 
 
 ## 사실적인 차: 종류마다 자세한 모형과 가벼운 모형, 고른 색, 바퀴와 운전자의 움직임

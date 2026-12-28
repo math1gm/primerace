@@ -95,7 +95,9 @@ func setup(probs: Array[Dictionary], bot_count: int, sound: Sfx, look: Look = nu
 	my_look = look if look != null else Look.make(0, 0, 0)
 	size = Vector2(640, 360)
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	track = Track.build(problems, Kart.TOP, course)
+	# 가장 빠른 차로도 문제마다 정한 생각시간을 다 갖도록 코스 길이를 정한다(차와 상관없이 같은 코스)
+	track = Track.build(problems, Kart.FASTEST, course)
+	kart.tune(my_look.kind)
 	for i in problems.size():
 		choices.append(-1)
 		judged.append(false)
@@ -232,6 +234,7 @@ func _spawn_bots(n: int) -> void:
 		var b := {
 			"s": track.start_s + g.x,
 			"d": g.y,
+			"kind": Look.for_bot(i).kind,
 			"skill": rng.randf_range(0.82, 0.98),
 			"right": rng.randf_range(0.35, 0.8),   # 정답 코스를 고를 확률
 			"lane": -1,
@@ -572,16 +575,20 @@ func _bots_step(dt: float, go: bool) -> void:
 			b["lane"] = -1
 			b["sec"] = -1
 		var bl: int = b["lane"]
-		var cap: float = Kart.TOP * float(b["skill"])
+		var st: Dictionary = Kart.STATS[int(b["kind"])]
+		var top: float = Kart.TOP_OF[st["speed"]]
+		# 커브에서는 내 차처럼 코너링이 약한 차가 더 느려진다(굽은 정도 = 핸들을 꺾는 정도)
+		var bend := absf(wrapf(track.yaw_at(s + 8.0) - track.yaw_at(s), -PI, PI)) / 8.0 * top / float(Kart.TURN_OF[st["corner"]])
+		var cap := top * float(b["skill"]) * (1.0 - float(Kart.SCRUB_OF[st["corner"]]) * minf(bend, 1.0))
 		var z := track.zone(int(b["sec"]), bl, s)
 		if z == "dungeon":
 			cap = Kart.TOP * Kart.DUNGEON_MUL
 		elif z == "pad":
-			cap = Kart.TOP * Kart.BOOST_MUL
+			cap = top * Kart.BOOST_MUL
 		if s > track.finish_s + 20.0 or not go:
 			cap = 0.0
 		var sp: float = b["speed"]
-		sp = move_toward(sp, cap, (Kart.ACCEL * 1.5 if cap > sp else Kart.OVER_DECEL) * dt)
+		sp = move_toward(sp, cap, (float(Kart.ACCEL_OF[st["accel"]]) if cap > sp else Kart.OVER_DECEL) * dt)
 		b["speed"] = sp
 		s = minf(s + sp * dt, track.length - 4.0)
 		b["s"] = s

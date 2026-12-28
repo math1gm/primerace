@@ -9,11 +9,15 @@ const COLORMAP := "res://assets/kenney/car/Textures/colormap.png"
 const DRIVER_FROM := "car/kart-oobi.glb"
 
 ## 차 종류. body: 차체 색 칸(색 지도 8×4 칸 중 열·행), accent: 차체 색의 어두운 쪽으로 칠할 칸.
+## 능력치는 Kart.STATS(같은 순서).
 ## driver: 운전자를 얹을 자리(포뮬러형은 원래 운전자가 없어 카트의 운전자를 태운다)
 const TYPES: Array[Dictionary] = [
-	{"name": "카트", "path": "car/kart-oobi.glb", "body": Vector2i(5, 2), "accent": Vector2i(5, 3), "driver": null},
-	{"name": "포뮬러", "path": "car/race.glb", "body": Vector2i(6, 1), "accent": Vector2i(-1, -1), "driver": Vector3(0.0, 0.02, -0.12)},
-	{"name": "미래형", "path": "car/race-future.glb", "body": Vector2i(7, 1), "accent": Vector2i(-1, -1), "driver": Vector3(0.0, 0.08, 0.2)},
+	{"name": "카트", "path": "car/kart-oobi.glb", "body": Vector2i(5, 2), "accent": Vector2i(5, 3), "driver": null,
+		"note": "출발이 빠르고, 부딪혀도 금방 회복해요.\n대신 최고 속도가 낮아요."},
+	{"name": "포뮬러", "path": "car/race.glb", "body": Vector2i(6, 1), "accent": Vector2i(-1, -1), "driver": Vector3(0.0, 0.02, -0.12),
+		"note": "직선에서 가장 빨라요.\n대신 커브에서 느려지고 바깥으로 밀려요."},
+	{"name": "스포츠카", "path": "car/race-future.glb", "body": Vector2i(7, 1), "accent": Vector2i(-1, -1), "driver": Vector3(0.0, 0.08, 0.2),
+		"note": "커브를 가장 빠르게 돌아요.\n대신 출발과 회복이 느려요."},
 ]
 const BODY_COLORS: Array[String] = ["e83b3b", "4d65b4", "f79617", "1ebc73", "905ea9", "f9c22b", "ed8099", "3e3546"]
 const BODY_NAMES: Array[String] = ["빨강", "파랑", "주황", "초록", "보라", "노랑", "분홍", "검정"]

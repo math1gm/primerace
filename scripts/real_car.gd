@@ -1,6 +1,6 @@
 class_name RealCar
 extends RefCounted
-## 사실적인 차와 운전자(카트·포뮬러·미래형). 모형과 질감은 tools/cars의 코드가 만들어 assets/real/cars에 넣는다.
+## 사실적인 차와 운전자(카트·포뮬러·스포츠카). 모형과 질감은 tools/cars의 코드가 만들어 assets/real/cars에 넣는다.
 ## 내 차는 자세한 모형, 다른 차는 가벼운 모형(light)을 쓴다. 가벼운 모형도 삼각형 3천 개쯤으로 예전 차와 비슷하다.
 ## 노드 이름은 예전 차와 같다: wheel로 시작하는 노드가 바퀴, character가 운전자.
 ## 고른 색은 그림에 굽지 않고 셰이더에서 입힌다: 최종 색 = 나머지 색(_c) + 고른 색 × 색 자리(_p)

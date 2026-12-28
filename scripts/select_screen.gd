@@ -73,7 +73,7 @@ func _text(t: String, pos: Vector2, c: Color) -> Label:
 func _pick_course(i: int) -> void:
 	course = i
 	_mark(course_buttons, i)
-	var t := Track.build(_problems, Kart.TOP, i)
+	var t := Track.build(_problems, Kart.FASTEST, i)
 	map.setup_track(t)
 	map.set_cars(t.point_at(t.start_s), 0.0, [])  # 노란 네모 = 출발 자리
 	map.position = Vector2(roundf(513.0 - map.size.x * 0.5), 150)

@@ -22,4 +22,4 @@
 
 - Toy Car Kit(https://kenney.nl/assets/toy-car-kit, CC0)은 받아 두었지만 지금은 쓰지 않는다(차에 운전자가 없어 Car Kit 카트를 씀).
 - Kenney 모델 색은 불러올 때 팔레트 44색 중 가까운 색으로 바꾸고, 툰(2단) 명암으로 그린다(scripts/kenney.gd).
-- 포뮬러·미래형 차에는 원래 운전자가 없어 Car Kit 카트의 운전자(character)를 태운다. 차 색·헬멧 색은 색 지도 칸을 팔레트 색으로 바꿔 칠한다(scripts/look.gd).
+- 포뮬러·스포츠카(race-future)에는 원래 운전자가 없어 Car Kit 카트의 운전자(character)를 태운다. 차 색·헬멧 색은 색 지도 칸을 팔레트 색으로 바꿔 칠한다(scripts/look.gd).

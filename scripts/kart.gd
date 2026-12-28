@@ -29,6 +29,21 @@ const DRIFT_FILL := 10.0     # 드리프트를 모두 10초 하면 게이지 가
 const DUNGEON_MUL := 0.42
 const BUMP_TIME := 0.5
 
+## 차 종류별 능력치(Look.TYPES와 같은 순서). 어느 차나 2·3·5점을 하나씩 나눠 가진다(곱은 늘 2×3×5 = 30).
+## 실제 값은 아래 *_OF 표. 코스 5종류를 운전 솜씨 3가지로 달려 평균 기록이 거의 같아지게
+## 맞췄고, 코스마다의 차이도 오답 한 번 손해(약 6초)보다 작다(tools/car_balance.gd로 다시 잴 수 있다). 던전 속도는 모든 차가 같아 오답 손해도 같다.
+const STATS: Array[Dictionary] = [
+	{"speed": 2, "accel": 5, "corner": 3},
+	{"speed": 5, "accel": 3, "corner": 2},
+	{"speed": 3, "accel": 2, "corner": 5},
+]
+const TOP_OF := {2: 27.85, 3: 28.0, 5: 29.25}
+const ACCEL_OF := {2: 7.0, 3: 11.0, 5: 24.0}
+const TURN_OF := {2: 1.02, 3: 1.1, 5: 1.2}
+const GRIP_OF := {2: 7.5, 3: 9.0, 5: 11.0}        # 작을수록 커브에서 바깥으로 밀린다
+const SCRUB_OF := {2: 0.25, 3: 0.06, 5: 0.0}      # 끝까지 꺾었을 때 줄어드는 최고 속도 비율
+const FASTEST := 29.25       # 가장 빠른 차의 최고 속도. 코스 길이를 여기에 맞춰 누구나 생각할 시간을 다 갖는다
+
 var pos := Vector3.ZERO
 var yaw := 0.0          # 차가 보는 방향
 var move_yaw := 0.0     # 실제로 미끄러져 가는 방향
@@ -42,6 +57,11 @@ var boost_t := 0.0
 var super_t := 0.0     # 게이지 부스트 남은 시간
 var gauge := 0.0       # 부스트 게이지 0~1
 var bump_t := 0.0
+var top := TOP          # 아래 다섯은 차 종류에 따라 다르다(tune)
+var accel := ACCEL
+var turn_rate := TURN
+var grip_rate := GRIP
+var scrub := 0.0
 var in_dungeon := false
 var auto_accel := true
 var events: Array[String] = []   # 이번 프레임에 생긴 일(소리·연출용): drift_start, gauge_full, boost, super, super_stop, bump
@@ -54,10 +74,20 @@ func place(p: Vector3, y: float) -> void:
 	speed = 0.0
 
 
+## 차 종류에 맞는 능력치로 바꾼다
+func tune(kind: int) -> void:
+	var st: Dictionary = STATS[clampi(kind, 0, STATS.size() - 1)]
+	top = TOP_OF[st["speed"]]
+	accel = ACCEL_OF[st["accel"]]
+	turn_rate = TURN_OF[st["corner"]]
+	grip_rate = GRIP_OF[st["corner"]]
+	scrub = SCRUB_OF[st["corner"]]
+
+
 func cap() -> float:
-	var c := TOP
+	var c := top * (1.0 - scrub * absf(steer))
 	if in_dungeon:
-		c *= DUNGEON_MUL
+		c = TOP * DUNGEON_MUL
 	elif super_t > 0.0:
 		c *= SUPER_MUL
 	elif boost_t > 0.0:
@@ -72,7 +102,7 @@ func boost() -> void:
 		if boost_t <= 0.0:
 			events.append("boost")
 		boost_t = BOOST_TIME
-		speed = maxf(speed, TOP * 1.2)
+		speed = maxf(speed, top * 1.2)
 
 
 func gauge_full() -> bool:
@@ -115,7 +145,7 @@ func step(dt: float, steer_in: float, brake: bool, drift_btn: bool, go: bool = t
 		speed = move_toward(speed, 0.0, BRAKE * dt)
 	elif go and auto_accel:
 		if speed < c:
-			var a := SUPER_ACCEL if super_t > 0.0 else ACCEL * (2.2 if boost_t > 0.0 else 1.0)
+			var a := SUPER_ACCEL if super_t > 0.0 else maxf(accel, ACCEL * 2.2 if boost_t > 0.0 else 0.0)
 			speed = minf(c, speed + a * dt)
 		else:
 			speed = move_toward(speed, c, OVER_DECEL * dt)
@@ -145,9 +175,9 @@ func step(dt: float, steer_in: float, brake: bool, drift_btn: bool, go: bool = t
 
 	# 방향
 	var speed_k := clampf(speed / 8.0, 0.0, 1.0)  # 멈춰 있으면 안 돈다
-	var turn := DRIFT_TURN if drifting else TURN
+	var turn := turn_rate * (DRIFT_TURN / TURN if drifting else 1.0)
 	yaw -= steer * turn * speed_k * dt
-	var grip := DRIFT_GRIP if drifting else GRIP
+	var grip := grip_rate * (DRIFT_GRIP / GRIP if drifting else 1.0)
 	move_yaw = lerp_angle(move_yaw, yaw, clampf(grip * dt, 0.0, 1.0))
 
 	var dir := Vector3(0, 0, -1).rotated(Vector3.UP, move_yaw)

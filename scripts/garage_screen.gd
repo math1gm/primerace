@@ -6,6 +6,7 @@ extends Control
 signal done(look: Look)
 
 const SWATCH := 34
+const STAT_NAMES := {"speed": "최고 속도", "accel": "가속", "corner": "코너링"}
 
 var look: Look
 var preview_holder: Node3D
@@ -14,6 +15,9 @@ var car_shadow: CarShadow
 var type_buttons: Array[Button] = []
 var body_buttons: Array[Button] = []
 var helmet_buttons: Array[Button] = []
+var stat_cells := {}      # 능력치 이름 → 막대 칸 다섯 개
+var stat_labels := {}     # 능력치 이름 → 점수 글자
+var type_note: Label
 var body_title: Label
 var helmet_title: Label
 var _spin := 2.4   # 처음에는 앞 비스듬히(운전자 얼굴과 차 앞이 보이게)
@@ -32,42 +36,85 @@ func setup(current: Look, first_time: bool) -> void:
 	title.position = Vector2(336, 22)
 	add_child(title)
 	var note := Ui.label("이 기기에만 저장돼요", Pal.TEXT_QUIET)
-	note.position = Vector2(336, 38)
+	note.position = Vector2(500, 22)
 	add_child(note)
 
 	var t1 := Ui.label("차 종류", Pal.TEXT)
-	t1.position = Vector2(336, 62)
+	t1.position = Vector2(336, 40)
 	add_child(t1)
 	for i in Look.TYPES.size():
 		var b := Ui.button(String(Look.TYPES[i]["name"]), Pal.PANEL_LIGHT)
-		b.position = Vector2(336 + i * 94, 80)
-		b.size = Vector2(88, 40)
+		b.position = Vector2(336 + i * 94, 58)
+		b.size = Vector2(88, 48)
 		b.pressed.connect(_pick_type.bind(i))
 		add_child(b)
 		type_buttons.append(b)
 
+	_build_stats()
+
 	body_title = Ui.label("", Pal.TEXT)
-	body_title.position = Vector2(336, 132)
+	body_title.position = Vector2(336, 162)
 	add_child(body_title)
 	for i in Look.BODY_COLORS.size():
-		var b := _swatch(Color("#" + Look.BODY_COLORS[i]), Vector2(336 + i * (SWATCH + 2), 150))
+		var b := _swatch(Color("#" + Look.BODY_COLORS[i]), Vector2(336 + i * (SWATCH + 2), 178))
 		b.pressed.connect(_pick_body.bind(i))
 		body_buttons.append(b)
 
 	helmet_title = Ui.label("", Pal.TEXT)
-	helmet_title.position = Vector2(336, 196)
+	helmet_title.position = Vector2(336, 218)
 	add_child(helmet_title)
 	for i in Look.HELMET_COLORS.size():
-		var b := _swatch(Color("#" + Look.HELMET_COLORS[i]), Vector2(336 + i * (SWATCH + 2), 214))
+		var b := _swatch(Color("#" + Look.HELMET_COLORS[i]), Vector2(336 + i * (SWATCH + 2), 234))
 		b.pressed.connect(_pick_helmet.bind(i))
 		helmet_buttons.append(b)
 
 	var ok := Ui.button("이 차로 출발 준비", Pal.GOOD, Pal.BG)
-	ok.position = Vector2(336, 284)
-	ok.size = Vector2(276, 48)
+	ok.position = Vector2(336, 280)
+	ok.size = Vector2(276, 56)
 	ok.pressed.connect(finish)
 	add_child(ok)
 	_refresh()
+
+
+## 능력치 막대: 다섯 칸 + 점수 글자(색만으로 알리지 않게). 아래 한 줄은 고른 차의 장단점
+func _build_stats() -> void:
+	var y := 112
+	for key: String in STAT_NAMES:
+		var name_label := Ui.label(String(STAT_NAMES[key]), Pal.TEXT)
+		name_label.position = Vector2(336, y)
+		add_child(name_label)
+		var cells: Array[ColorRect] = []
+		for k in 5:
+			var c := ColorRect.new()
+			c.position = Vector2(400 + k * 34, y + 3)
+			c.size = Vector2(30, 9)
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(c)
+			cells.append(c)
+		stat_cells[key] = cells
+		var v := Ui.label("", Pal.GOLD)
+		v.position = Vector2(576, y)
+		add_child(v)
+		stat_labels[key] = v
+		y += 16
+	var box := Ui.panel(Pal.PANEL, Pal.LINE)
+	box.position = Vector2(12, 296)
+	box.custom_minimum_size = Vector2(296, 52)
+	add_child(box)
+	type_note = Ui.label("", Pal.TEXT)
+	type_note.position = Vector2(22, 302)
+	type_note.size = Vector2(276, 40)
+	add_child(type_note)
+
+
+func _show_stats() -> void:
+	var st: Dictionary = Kart.STATS[look.kind]
+	for key: String in STAT_NAMES:
+		var cells: Array[ColorRect] = stat_cells[key]
+		for k in cells.size():
+			cells[k].color = Pal.GOLD if k < int(st[key]) else Pal.BG
+		(stat_labels[key] as Label).text = str(st[key])
+	type_note.text = String(Look.TYPES[look.kind]["note"])
 
 
 func _swatch(c: Color, pos: Vector2) -> Button:
@@ -174,6 +221,7 @@ func _refresh() -> void:
 		type_buttons[i].add_theme_color_override("font_pressed_color", Ui.text_on(fill))
 	_mark(body_buttons, look.body)
 	_mark(helmet_buttons, look.helmet)
+	_show_stats()
 	# 색만으로 구분하지 않도록 고른 색 이름을 글자로
 	body_title.text = "차 색: " + Look.BODY_NAMES[look.body]
 	helmet_title.text = "헬멧 색: " + Look.HELMET_NAMES[look.helmet]
