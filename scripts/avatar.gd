@@ -8,6 +8,7 @@ var body: Node3D
 var model: Node3D
 var wheels: Array[Node3D] = []
 var front_wheels: Array[Node3D] = []
+var light := false        # 다른 사람 차: 가벼운 모형
 var _spin := 0.0
 var scarf: Scarf = null   # 시험판에서만
 var driver: Driver = null # 시험판에서만
@@ -15,7 +16,7 @@ var driver: Driver = null # 시험판에서만
 
 ## 성능 확인용 다른 차(번호마다 다른 종류·색)
 static func make_kart(index: int) -> Node3D:
-	return Look.for_bot(index).build()
+	return Look.for_bot(index).build(true)
 
 
 func _ready() -> void:
@@ -30,7 +31,7 @@ func set_look(l: Look) -> void:
 		model.queue_free()
 	wheels.clear()
 	front_wheels.clear()
-	model = l.build()
+	model = l.build(light)
 	body.add_child(model)
 	_find_wheels(model)
 	scarf = model.get_node_or_null("Scarf") as Scarf

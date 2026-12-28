@@ -13,6 +13,8 @@ static func make(look: Look) -> CarShadow:
 	var key := "car%d" % look.kind
 	var sh := CarShadow.new()
 	sh.visible = not Real.on
+	if RealCar.use():   # 햇빛 그림자를 쓰므로 바닥에 눌러 그리는 메시가 필요 없다
+		return sh
 	var car := look.build()
 	sh.mesh = ShadowKit.solid_mesh(car, key)
 	car.free()

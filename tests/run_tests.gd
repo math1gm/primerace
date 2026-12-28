@@ -50,6 +50,7 @@ func _run() -> void:
 	test_drive_fx()
 	test_finish_show()
 	test_driver()
+	test_real_car()
 	test_dusk()
 	test_slow_device()
 	print("%d checks, %d failures" % [checks, failures])
@@ -1295,6 +1296,68 @@ func test_finish_show() -> void:
 		check(face.has_char(ch.unicode_at(0)), "큰 글꼴에 있는 글자 '%s'" % ch)
 
 
+## 사실적인 차: 종류마다 자세한 모형과 가벼운 모형, 고른 색, 바퀴와 운전자의 움직임
+func test_real_car() -> void:
+	check(not RealCar.use(), "처음 디자인에서는 예전 차를 씀")
+	var was_on := Real.on
+	Real.on = true
+	var rig := FileAccess.get_file_as_string("res://tools/cars/models.py")
+	for k in Look.TYPES.size():
+		var f := RealCar.FRONT[k]
+		var b := RealCar.BACK[k]
+		var want := '"%s": {"front": (%.2f, %.2f, %.3f), "back": (%.2f, %.2f, %.3f), "driver": (%.2f, 0)}' % [RealCar.KINDS[k], f.x, f.z, f.y, b.x, b.z, b.y, RealCar.DRIVER_Y[k]]
+		check(rig.contains(want.replace("0.", ".").replace("(.00, 0)", "(0, 0)")), "차 %d: 바퀴·운전자 자리가 모형과 같음" % k)
+		for light: bool in [false, true]:
+			var car := Look.make(k, 1, 2).build(light)
+			var faces := 0
+			var box := AABB()
+			for n in car.find_children("*", "MeshInstance3D", true, false):
+				var mi := n as MeshInstance3D
+				faces += mi.mesh.get_faces().size() / 3
+				var xf := Transform3D.IDENTITY
+				var up: Node = mi
+				while up != car:
+					xf = (up as Node3D).transform * xf
+					up = up.get_parent()
+				box = (xf * mi.get_aabb()) if box.size == Vector3.ZERO else box.merge(xf * mi.get_aabb())
+			check(faces <= (3400 if light else 42000), "차 %d(%s): 삼각형 %d개" % [k, "가벼움" if light else "자세함", faces])
+			check(box.size.x < 2.2 and box.size.z < 4.0 and box.size.y < 1.7 and absf(box.position.y) < 0.06, "차 %d: 크기 %s, 바퀴가 바닥에 닿음" % [k, box.size])
+			check(car.find_child("character", true, false) != null and car.get_node_or_null("Scarf") == null, "운전자는 있고 목도리는 없음")
+			var fl := car.find_child("wheel-front-left", true, false) as Node3D
+			var br := car.find_child("wheel-back-right", true, false) as Node3D
+			# 모형은 뒤돌아 있으므로 왼쪽 앞바퀴는 모형 좌표로 +x, +z
+			check(fl.position.x > 0.0 and fl.position.z > 0.0 and br.position.x < 0.0 and br.position.z < 0.0, "바퀴 자리")
+			car.free()
+	var red := (Look.make(0, 0, 0).build(true).find_child("chassis", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	var blue := (Look.make(0, 1, 0).build(true).find_child("chassis", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	var again := (Look.make(0, 0, 3).build(true).find_child("chassis", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	var pr: Vector3 = red.get_shader_parameter("paint")
+	var pb: Vector3 = blue.get_shader_parameter("paint")
+	check(pr.x > pr.z * 3.0 and pb.z > pb.x * 3.0 and red == again, "차 색이 다르고, 같은 색은 재질을 함께 씀")
+
+	var other := Look.make(1, 0, 1).build(true)
+	var o := other.get_node("Driver") as Driver
+	var mat := (other.find_child("character", true, false) as MeshInstance3D).material_override as ShaderMaterial
+	var hat: Vector3 = mat.get_shader_parameter("helmet")
+	check(hat.x > hat.z * 3.0, "헬멧 색을 입힘")
+	var wheel := other.find_child("wheel-front-left", true, false) as Node3D
+	var yaw := 0.0
+	for i in 60:
+		yaw -= 0.5 / 60.0  # 오른쪽 커브
+		o.ride(1.0 / 60.0, yaw, Kart.TOP)
+	var lean: Basis = mat.get_shader_parameter("lean")
+	# 모형 좌표(+z가 앞)에서 오른쪽은 -x: 머리(위쪽)가 -x로 가야 한다
+	check((lean * Vector3.UP).x < -0.1 and float(mat.get_shader_parameter("turn")) > 0.1, "오른쪽 커브에서 몸은 오른쪽으로, 핸들도 돌아감")
+	check(wheel.rotation.x != 0.0 and wheel.rotation.y > 0.1, "다른 차 바퀴도 구르고 꺾임")
+	for i in 120:
+		o.ride(1.0 / 60.0, yaw, 0.0)
+	lean = mat.get_shader_parameter("lean")
+	check((lean * Vector3.UP).distance_to(Vector3.UP) < 0.02, "멈추면 바로 앉음")
+	other.free()
+	check(RealCar.rear(0).x > 0.7 and RealCar.rear(1).y > 1.0, "바퀴 자국은 새 뒷바퀴 자리에서")
+	Real.on = was_on
+
+
 ## 시험판 운전자 몸짓: 도는 쪽으로 기울고, 부딪히면 움찔했다가 제자리로 돌아온다
 func test_driver() -> void:
 	var plain := Look.make(0, 0, 0).build()
@@ -1302,6 +1365,7 @@ func test_driver() -> void:
 	plain.free()
 	var was_on := Real.on
 	Real.on = true
+	RealCar.on = false
 	for k in Look.TYPES.size():
 		var car := Look.make(k, 0, 0).build()
 		var d := car.get_node("Driver") as Driver
@@ -1353,6 +1417,7 @@ func test_driver() -> void:
 		o.ride(1.0 / 60.0, yaw, 0.0)
 	check(o.lean.length() < 0.02, "멈추면 바로 앉음")
 	other.free()
+	RealCar.on = true
 	Real.on = was_on
 
 	# 시험판 바닥: 큰 사각형 하나면 깊이가 어긋나 도로가 잔디에 덮이므로 코스 둘레를 잘게 나눈다

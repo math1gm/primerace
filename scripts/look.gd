@@ -91,7 +91,10 @@ func type_name() -> String:
 
 
 ## 꾸민 차 모델(운전자 포함). 이름이 wheel로 시작하는 노드가 바퀴, character가 운전자.
-func build() -> Node3D:
+## light: 다른 차에 쓰는 가벼운 모형(사실적인 차에서만 다르다)
+func build(light: bool = false) -> Node3D:
+	if RealCar.use():
+		return RealCar.build(self, light)
 	var t: Dictionary = TYPES[kind]
 	var root := Node3D.new()
 	root.name = "Car"

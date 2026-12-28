@@ -684,6 +684,7 @@ func _update_remotes(dt: float) -> void:
 		var pl: Dictionary = link.players[uid]
 		var av := Avatar.new()
 		av.look = Look.from_code(String(pl.get("look", "0,0,0")))
+		av.light = true
 		world.add_child(av)
 		var sh := CarShadow.make(av.look)
 		world.add_child(sh)

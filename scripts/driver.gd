@@ -31,6 +31,10 @@ var _speed := 0.0
 var _yaw := 0.0
 var _rough := 0.0
 var _known := false
+var _mat: ShaderMaterial = null   # 사실적인 운전자: 메시를 돌리는 대신 셰이더에 자세를 보낸다
+var _turn := 0.0
+var _wheels: Array[Node3D] = []   # 다른 차의 바퀴(내 차 바퀴는 Avatar가 돌린다)
+var _roll := 0.0
 
 
 ## car: Look.build()가 만든 차. 운전자(character)와 목도리(Scarf)를 찾아 묶는다.
@@ -51,6 +55,15 @@ static func make(car: Node3D, kind: int) -> Driver:
 	return d
 
 
+## 사실적인 운전자(RealCar)
+static func make_real(mat: ShaderMaterial, wheels: Array[Node3D]) -> Driver:
+	var d := Driver.new()
+	d.name = "Driver"
+	d._mat = mat
+	d._wheels = wheels
+	return d
+
+
 ## 내 차: 조향을 그대로 따라간다. slide는 드리프트로 돌아간 각도, rough는 비포장 위아래 흔들림(m)
 func drive(dt: float, steer: float, speed: float, drift: float, rough: float) -> void:
 	_step(dt, clampf(steer, -1.0, 1.0), speed, drift, rough)
@@ -63,6 +76,9 @@ func ride(dt: float, yaw: float, speed: float) -> void:
 		turn = clampf(-wrapf(yaw - _yaw, -PI, PI) / dt * TURN_FULL, -1.0, 1.0)
 	_yaw = yaw
 	_step(dt, turn, speed, 0.0, 0.0)
+	_roll = fposmod(_roll + dt * speed / 0.45, TAU)
+	for w in _wheels:
+		w.rotation = Vector3(_roll, _turn * 0.4 if String(w.name).contains("front") else 0.0, 0.0)
 
 
 ## 부딪힘. side: 차가 밀려난 쪽(-1 왼쪽 ~ 1 오른쪽). 몸은 그 반대로 남는다.
@@ -93,10 +109,18 @@ func _step(dt: float, steer: float, speed: float, drift: float, rough: float) ->
 		duck += _duck_v * h
 	lean = lean.clampf(-TILT_MAX, TILT_MAX)
 	duck = clampf(duck, -0.5, 1.2)
+	_turn = lerpf(_turn, steer, 1.0 - exp(-dt * 12.0))
 	_pose()
 
 
 func _pose() -> void:
+	if _mat != null:
+		# 모형은 뒤돌아 있어서(+z가 앞) 앞뒤·옆 기울기를 돌려 넘긴다. 고개는 따로 돌린다
+		_mat.set_shader_parameter("lean", Basis.from_euler(Vector3(-lean.x, 0.0, -lean.z)))
+		_mat.set_shader_parameter("look", lean.y)
+		_mat.set_shader_parameter("duck", duck)
+		_mat.set_shader_parameter("turn", _turn * RealCar.HAND_TURN)
+		return
 	var b := Basis.from_euler(lean).scaled_local(Vector3(1.0 + 0.05 * duck, 1.0 - 0.13 * duck, 1.0 + 0.05 * duck))
 	var t := Transform3D(b, _seat + Vector3(0, -0.06 * duck * _size, 0)) * Transform3D(Basis.IDENTITY, -_seat)
 	_body.transform = _to_parent * t * _base

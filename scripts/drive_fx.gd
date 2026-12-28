@@ -141,7 +141,7 @@ class Ring:
 
 
 func setup(cam: Camera3D, kind: int) -> void:
-	wheel = REAR_WHEELS[kind]
+	wheel = RealCar.rear(kind) if RealCar.use() else REAR_WHEELS[kind]
 	_rng.seed = 7
 	_mark_mat = _material(MARK_CODE)
 	_mark_mat.render_priority = -1

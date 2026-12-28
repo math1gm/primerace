@@ -9,6 +9,8 @@ const LOOP_FROM := 30.0      # 출발선을 지난 뒤부터
 const FADE := 0.35           # 처음으로 되감을 때 어두워졌다 밝아지는 시간
 const CAR_RIGHT := 2.3       # 제목을 가리지 않게 차를 화면 오른쪽으로 밀기(m)
 const FOV := 62.0            # 게임보다 좁게 잡아 차가 크게 보이게
+const CAR_FOV := 50.0        # 사실적인 차는 몸집이 작아서 더 당겨 잡고, 아래 단추에 가리지 않게 올린다
+const CAR_UP := 0.75
 const TITLE_LINES := ["소인수", "레이싱"]
 const TITLE_PX := 84.0       # 640×360 기준 제목 글자 크기
 
@@ -100,6 +102,7 @@ func start_demo(items: Array[Dictionary], look: Look, theme_no: int) -> void:
 	var last: Dictionary = demo.track.sections[demo.track.sections.size() - 1]
 	loop_to = float(last["commit"]) - 60.0
 	demo.cam.h_offset = -CAR_RIGHT
+	demo.cam.v_offset = -CAR_UP if RealCar.use() else 0.0
 	_rewind()
 	_fade = FADE
 
@@ -133,7 +136,7 @@ func _process(delta: float) -> void:
 
 func advance(dt: float) -> void:
 	demo.step(dt)
-	demo.cam.fov = FOV
+	demo.cam.fov = CAR_FOV if RealCar.use() else FOV
 	var left := (loop_to - float(demo.proj["s"])) / maxf(demo.kart.speed, 1.0)
 	if left <= 0.0:
 		_rewind()

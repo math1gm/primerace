@@ -15,6 +15,7 @@
 | 선인장·야자수·눈사람·빌딩, 테마별 먼 풍경(설산·바위산·고층 빌딩), 눈 | scripts/land_props.gd, track_view.gd, race_screen.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 운전자 목도리(디자인 시험판) | scripts/scarf.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 드리프트 먼지·바퀴 자국, 부스트 바람 줄(디자인 시험판) | scripts/drive_fx.gd 코드로 생성(먼지 무늬는 assets/real/concrete.webp) | 이 프로젝트 | 프로젝트 자체 제작 |
+| 사실적인 차 3종·운전자(assets/real/cars: 모형과 질감) | tools/cars/ 코드로 모델링하고 질감을 구움(Blender 5.3.1), 색·움직임은 scripts/real_car.gd | 이 프로젝트 | 프로젝트 자체 제작 |
 | 소리 | scripts/sfx.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | primerace-net.js·teacher.js에 묶인 Firebase JS SDK 13.5.1 | https://github.com/firebase/firebase-js-sdk (npm firebase) | Google | Apache-2.0 |
 | teacher.js에 묶인 QR 코드 그리기 | https://github.com/soldair/node-qrcode (npm qrcode 1.5.4) | Ryan Day | MIT |
