@@ -15,10 +15,11 @@
 | 선인장·야자수·눈사람·빌딩, 테마별 먼 풍경(설산·바위산·고층 빌딩), 눈 | scripts/land_props.gd, track_view.gd, race_screen.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 운전자 목도리(디자인 시험판) | scripts/scarf.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | 드리프트 먼지·바퀴 자국, 부스트 바람 줄(디자인 시험판) | scripts/drive_fx.gd 코드로 생성(먼지 무늬는 assets/real/concrete.webp) | 이 프로젝트 | 프로젝트 자체 제작 |
+| 사실적인 차 3종·운전자(assets/real/cars: 모형과 질감) | tools/cars/ 코드로 모델링하고 질감을 구움(Blender 5.3.1), 색·움직임은 scripts/real_car.gd | 이 프로젝트 | 프로젝트 자체 제작 |
 | 소리 | scripts/sfx.gd 코드로 생성 | 이 프로젝트 | 프로젝트 자체 제작 |
 | primerace-net.js·teacher.js에 묶인 Firebase JS SDK 13.5.1 | https://github.com/firebase/firebase-js-sdk (npm firebase) | Google | Apache-2.0 |
 | teacher.js에 묶인 QR 코드 그리기 | https://github.com/soldair/node-qrcode (npm qrcode 1.5.4) | Ryan Day | MIT |
 
 - Toy Car Kit(https://kenney.nl/assets/toy-car-kit, CC0)은 받아 두었지만 지금은 쓰지 않는다(차에 운전자가 없어 Car Kit 카트를 씀).
 - Kenney 모델 색은 불러올 때 팔레트 44색 중 가까운 색으로 바꾸고, 툰(2단) 명암으로 그린다(scripts/kenney.gd).
-- 포뮬러·미래형 차에는 원래 운전자가 없어 Car Kit 카트의 운전자(character)를 태운다. 차 색·헬멧 색은 색 지도 칸을 팔레트 색으로 바꿔 칠한다(scripts/look.gd).
+- 포뮬러·스포츠카(race-future)에는 원래 운전자가 없어 Car Kit 카트의 운전자(character)를 태운다. 차 색·헬멧 색은 색 지도 칸을 팔레트 색으로 바꿔 칠한다(scripts/look.gd).
