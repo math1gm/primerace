@@ -39,7 +39,8 @@ var _flash_t := 0.0
 var _fps_acc := 0.0
 var _fps_n := 0
 var name_label: Label
-var minimap: MiniMap
+var minimap: MiniMap    # 처음 디자인: 전체 코스 지도
+var near_map: NearMap    # 새 디자인: 내 차 주변을 확대한 반투명 지도
 var tags: Array[PanelContainer] = []
 const MAX_TAGS := 8   # 별명은 가까운 친구 8명까지만(화면이 복잡하지 않게)
 
@@ -99,10 +100,15 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 		opt_boxes.append(p)
 		opt_labels.append(l)
 
-	# 전체 코스 지도(오른쪽, 보기 칸 아래). 해설 패널이 뜨면 그 아래에 가려진다.
-	minimap = MiniMap.new()
-	minimap.position = Vector2(W - 8 - MiniMap.SIZE, 140)
-	add_child(minimap)
+	# 지도(오른쪽, 보기 칸 아래). 해설 패널이 뜨면 그 아래에 가려진다.
+	if calm:
+		near_map = NearMap.new()
+		near_map.position = Vector2(W - 8 - NearMap.MAP_SIZE.x, 128)
+		add_child(near_map)
+	else:
+		minimap = MiniMap.new()
+		minimap.position = Vector2(W - 8 - MiniMap.SIZE, 140)
+		add_child(minimap)
 
 	# 피드백
 	fb_panel = Ui.panel(Pal.BG, Pal.GOOD)
@@ -214,6 +220,21 @@ func setup(problem_total: int, perf_mode: bool) -> void:
 	finish_panel.custom_minimum_size = Vector2(300, 70)
 	finish_panel.visible = false
 	add_child(finish_panel)
+
+
+func setup_map(track: Track) -> void:
+	if near_map != null:
+		near_map.setup_track(track)
+		return
+	minimap.setup_track(track)
+	minimap.position.x = W - 8 - minimap.size.x  # 오른쪽 끝에 붙이기
+
+
+func update_map(my_pos: Vector3, my_s: float, cars: Array[Vector3], yaw: float, look_yaw: float) -> void:
+	if near_map != null:
+		near_map.set_cars(my_pos, my_s, cars, yaw, look_yaw)
+	else:
+		minimap.set_cars(my_pos, my_s, cars)
 
 
 ## 함께 달리기: 내 별명(오른쪽 아래)

@@ -42,6 +42,7 @@ func _run() -> void:
 	test_online_screens()
 	test_online_main_flow()
 	test_sets_and_minimap()
+	test_near_map()
 	test_shadows()
 	test_gravel_sound()
 	test_trial_title()
@@ -972,6 +973,45 @@ func test_sets_and_minimap() -> void:
 		r.step(1.0 / 60.0)
 	check(mm.me != before, "내 위치 점이 움직임")
 	r.queue_free()
+
+
+## 새 디자인의 확대 지도: 가는 쪽이 위, 왼쪽 커브는 왼쪽으로, 단추·보기를 가리지 않음
+func test_near_map() -> void:
+	var was_on := Real.on
+	Real.on = true
+	var r := _new_race(29, -1)
+	var m := r.hud.near_map
+	check(m != null and r.hud.minimap == null, "새 디자인은 확대 지도만")
+	check(m.size.x * m.size.y > 48.0 * 110.0 * 2.5 and NearMap.BACK.a < 0.7, "예전보다 크고 반투명")
+	var box := Rect2(m.position, m.size)
+	check(Rect2(0, 0, 640, 360).encloses(box), "화면 안에")
+	for o in r.hud.opt_boxes:
+		check(not box.intersects(Rect2(o.position, o.custom_minimum_size)), "보기 칸을 가리지 않음")
+	for p: Control in [r.hud.touch_l, r.hud.touch_r, r.hud.touch_boost, r.hud.pause_btn]:
+		check(not box.intersects(Rect2(p.position, p.custom_minimum_size)), "단추를 가리지 않음")
+	var t := r.track
+	var none: Array[Vector3] = []
+	var bends := 0
+	var s := t.start_s
+	while s < t.finish_s - 60.0:
+		m.set_cars(t.world(s, 0.0), s, none, t.yaw_at(s), t.yaw_at(s))
+		var xf := m.world_to_map()
+		check(((xf * NearMap.flat(t.world(s, 0.0))) - NearMap.ME).length() < 0.1, "내 자리 고정")
+		check((xf * NearMap.flat(t.world(s + 8.0, 0.0))).y < NearMap.ME.y - 2.0, "앞길이 위쪽")
+		check((xf * NearMap.flat(t.world(s, 20.0))).x > NearMap.ME.x + 6.0, "오른쪽 코스가 지도에서도 오른쪽")
+		var turn := wrapf(t.yaw_at(s + 40.0) - t.yaw_at(s), -PI, PI)  # +면 왼쪽 커브
+		if absf(turn) > 0.35:
+			bends += 1
+			check(signf((xf * NearMap.flat(t.world(s + 40.0, 0.0))).x - NearMap.ME.x) == -signf(turn), "커브 방향이 맞음 %.0f" % s)
+		s += 40.0
+	check(bends > 5, "커브 %d곳 확인" % bends)
+	check(m.forks.size() == 6 and m.walls.size() == 6, "갈림길 6개")
+	check(not FileAccess.get_file_as_string("res://scripts/near_map.gd").contains("answer"), "지도에 정답 정보가 없음")
+	check(m.progress(t.start_s) == 0.0 and m.progress(t.finish_s) == 1.0, "전체 코스 띠")
+	m.set_cars(t.world(500.0, 0.0), 500.0, [t.world(520.0, 6.0), t.world(1500.0, 0.0)] as Array[Vector3], 0.0, t.yaw_at(500.0))
+	check(m.others.size() == 1, "가까운 차만 점으로")
+	r.queue_free()
+	Real.on = was_on
 
 
 func test_shadows() -> void:
